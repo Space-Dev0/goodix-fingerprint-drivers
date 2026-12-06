@@ -1,7 +1,7 @@
 From c814393770d4f4cf6e10fea67e4cf9779d6a3b03 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Wed, 21 Oct 2026 20:20:30 +0530
-Subject: [PATCH 01/19] feat(drivers): add Goodix 27c6:581a (Xiaomi GM168)
+Subject: [PATCH 01/21] feat(drivers): add Goodix 27c6:581a (Xiaomi GM168)
  driver with SIGFM matching
 
 ---
@@ -2382,7 +2382,7 @@ index fa27507..8e5de6b 100644
 From a450421b6081c38d93533e4b141095dd50ed6451 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Thu, 22 Oct 2026 00:01:37 +0530
-Subject: [PATCH 02/19] Improve Goodix 581a fingerprint matching: float points,
+Subject: [PATCH 02/21] Improve Goodix 581a fingerprint matching: float points,
  atan2 radians, contrast check
 
 ---
@@ -2664,7 +2664,7 @@ index f19b377..6e5b5df 100644
 From a782a558c3d84bd6007113f254c677f409e9a56c Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Thu, 22 Oct 2026 00:26:36 +0530
-Subject: [PATCH 03/19] docs & safety: add driver comments, null safety, and
+Subject: [PATCH 03/21] docs & safety: add driver comments, null safety, and
  clean docstrings
 
 ---
@@ -2868,7 +2868,7 @@ index 671a2b6..7443baa 100644
 From fd4017960618708eecc2891896f14add21381ab2 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Thu, 22 Oct 2026 00:39:46 +0530
-Subject: [PATCH 04/19] goodix581a: guard scan_ssm callbacks against cancelled
+Subject: [PATCH 04/21] goodix581a: guard scan_ssm callbacks against cancelled
  SSM and clear baseline buffer
 
 ---
@@ -2951,7 +2951,7 @@ index 9b5c3d9..73f889d 100644
 From d3f5398f2f33b31bff8afd2d5ef29ac1306f4574 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Thu, 22 Oct 2026 01:01:47 +0530
-Subject: [PATCH 05/19] fix: register Goodix 581a device metadata
+Subject: [PATCH 05/21] fix: register Goodix 581a device metadata
 
 ---
  data/autosuspend.hwdb                     | 9 +++++++--
@@ -3019,7 +3019,7 @@ index b726b67..d010035 100644
 From 7a7c77572d08c599ee687852e785e2c8a6d55119 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Tue, 27 Oct 2026 16:23:15 +0530
-Subject: [PATCH 06/19] goodixtls: propagate TLS handshake errors to ready
+Subject: [PATCH 06/21] goodixtls: propagate TLS handshake errors to ready
  callback and guard null callback
 
 ---
@@ -3074,7 +3074,7 @@ index f2bf17d..f2332df 100644
 From 569248769d2f1b00eecaf1a37b54f4db36525102 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Tue, 27 Oct 2026 23:35:47 +0530
-Subject: [PATCH 07/19] goodixtls: handle multi-record TLS flights and safe
+Subject: [PATCH 07/21] goodixtls: handle multi-record TLS flights and safe
  server deinit
 
 ---
@@ -3312,7 +3312,7 @@ index 215ef53..9c7ccc7 100644
 From bf047660caee8d5972cd78c32c84b7d6b734bbb3 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Wed, 28 Oct 2026 11:39:52 +0530
-Subject: [PATCH 08/19] goodix581a: correct physical 80x64 frame layout and use
+Subject: [PATCH 08/21] goodix581a: correct physical 80x64 frame layout and use
  flat-fielded residual
 
 ---
@@ -3626,7 +3626,7 @@ index 0000000..bfb0677
 From 45bb4d8b9c4a94b33b751a01fed1a3f461c17173 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 13:30:05 +0530
-Subject: [PATCH 09/19] sigfm: verify one similarity transform, not just
+Subject: [PATCH 09/21] sigfm: verify one similarity transform, not just
  rotation
 
 Wrong fingers were still accepted after the dominant-rotation score landed.
@@ -4101,7 +4101,7 @@ index 7443baa..ca4e3f0 100644
 From d432ef7e091158377980f4160aba99ad99d032c6 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 13:33:06 +0530
-Subject: [PATCH 10/19] goodix581a: add opt-in diagnostic frame capture
+Subject: [PATCH 10/21] goodix581a: add opt-in diagnostic frame capture
 
 Set GOODIX_581A_DUMP_DIR to a writable directory to save the exact 8-bit
 image that SIGFM receives. The hook is off by default and sits after image
@@ -4171,7 +4171,7 @@ index 88e387a..514d9ca 100644
 From 00e4f01be8b5028de641265d41420c6bc68ee6fa Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 13:58:01 +0530
-Subject: [PATCH 11/19] goodix581a: restore the verified ridge high-pass
+Subject: [PATCH 11/21] goodix581a: restore the verified ridge high-pass
  pipeline
 
 The no-high-pass flat field left only ~70-120 SIFT keypoints per press, and
@@ -4361,7 +4361,7 @@ index 514d9ca..a56fd55 100644
 From 004b3ad70d3689926c4e918685b5f8e76ecf8704 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 20:57:36 +0530
-Subject: [PATCH 12/19] sigfm: tighten duplicate enrollment, accept modest
+Subject: [PATCH 12/21] sigfm: tighten duplicate enrollment, accept modest
  strong stages
 
 A labelled hardware run on 2026-11-14 pressed ten times with the enrolled
@@ -4494,7 +4494,7 @@ index bcf7b31..46bca16 100644
 From f96debd5017ced59e08d82b9fb42ee887b66726c Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 22:24:12 +0530
-Subject: [PATCH 13/19] goodix581a: enlarge the gallery and retry partial
+Subject: [PATCH 13/21] goodix581a: enlarge the gallery and retry partial
  captures
 
 Duplicate rejection raised the genuine acceptance rate from 5/10 to 16/20 in
@@ -4655,7 +4655,7 @@ index 46bca16..b7b45e2 100644
 From b655e602cae34882eff1d88684efbbca72ff78c1 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 22:56:45 +0530
-Subject: [PATCH 14/19] sigfm: accept nine-inlier stages
+Subject: [PATCH 14/21] sigfm: accept nine-inlier stages
 
 The 20-stage gallery changed the evidence distribution. Across the labelled
 run on 2026-11-14, 20 genuine presses scored 8, 8, 9, 9, 11-20 and 27 inliers,
@@ -4703,7 +4703,7 @@ index b7b45e2..4df3a0e 100644
 From a164dae8cd4d085dcb0af0aa6de8c85a94ef1469 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Tue, 17 Nov 2026 13:34:45 +0530
-Subject: [PATCH 15/19] libfprint: include stdint.h for SIGFM stage decoding
+Subject: [PATCH 15/21] libfprint: include stdint.h for SIGFM stage decoding
 
 The stage bookkeeping added for the 581a casts a fixed-array payload to
 uint8_t, but the file never included <stdint.h>. Fedora's glib headers
@@ -4739,7 +4739,7 @@ index 4df3a0e..2c7e5a8 100644
 From 5aef6a3380bbcbc4886866f3417dc781d93802aa Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Tue, 17 Nov 2026 14:38:08 +0530
-Subject: [PATCH 16/19] goodixtls: propagate and recover from TLS handshake
+Subject: [PATCH 16/21] goodixtls: propagate and recover from TLS handshake
  failures
 
 SSL_accept() runs in the serve thread, so activation never saw its
@@ -5074,7 +5074,7 @@ index 80480a6..9a385c0 100644
 From c054f09dd180baccdf68af07ccf93700bb6d3de8 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Wed, 18 Nov 2026 00:33:12 +0530
-Subject: [PATCH 17/19] goodix581a: reset the USB port after a failed TLS
+Subject: [PATCH 17/21] goodix581a: reset the USB port after a failed TLS
  handshake
 
 A rejected handshake can leave the sensor in a state where every later
@@ -5213,7 +5213,7 @@ index 0217650..f081bdf 100644
 From 9cd589a4835790ac7b43e22c80ac4c5266540070 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Wed, 18 Nov 2026 15:18:10 +0530
-Subject: [PATCH 18/19] goodix581a: read the preset PSK before the TLS
+Subject: [PATCH 18/21] goodix581a: read the preset PSK before the TLS
  handshake
 
 The GM168 keeps TLS key state that is lost on power events. After a
@@ -5426,7 +5426,7 @@ index f081bdf..0336877 100644
 From c376495adf948f4dfafa89f2b7b539ee8bd9efdd Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sun, 6 Dec 2026 10:47:14 +0530
-Subject: [PATCH 19/19] goodix581a: select the TLS key from the sensor's PSK
+Subject: [PATCH 19/21] goodix581a: select the TLS key from the sensor's PSK
  digest
 
 The driver has always handed OpenSSL 32 zero bytes as the TLS PSK. That
@@ -5826,6 +5826,134 @@ index 9a385c0..0835a12 100644
  /**
   * @brief Initalise the server
   *
+-- 
+2.56.1
+
+
+From 0173af6a92eb70c8b004a06e9b2c2eb42c6b2e33 Mon Sep 17 00:00:00 2001
+From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 13:25:09 +0530
+Subject: [PATCH 20/21] goodix581a: drop the bogus 511 key and document
+ re-keying
+
+The 511 entry is SHA256(PSK_WHITE_BOX), the Goodix 5xx whitebox blob,
+not a 32-byte TLS key, so it could never match a sensor PSK. Factory
+GM168 units are provisioned with a random per-device key that no static
+table can cover; an unknown digest has to be re-keyed out of band. Point
+the warning and the activation error at that path instead of implying
+the driver can derive the key.
+---
+ libfprint/drivers/goodixtls/goodix581a.c | 29 +++++++++++-------------
+ 1 file changed, 13 insertions(+), 16 deletions(-)
+
+diff --git a/libfprint/drivers/goodixtls/goodix581a.c b/libfprint/drivers/goodixtls/goodix581a.c
+index 2f89625..5f48c17 100644
+--- a/libfprint/drivers/goodixtls/goodix581a.c
++++ b/libfprint/drivers/goodixtls/goodix581a.c
+@@ -109,9 +109,9 @@ on_tls_init_ready (FpDevice *dev, gpointer user_data, GError *error)
+ 
+ /* GM168SEC exposes SHA256(PSK) under preset-PSK tag 0xbb020001. A digest
+  * cannot be turned back into the key, so the driver compares it against the
+- * keys it knows and hands the matching one to OpenSSL. Units have been seen
+- * with the all-zero key and with other provisioned keys, so assuming the
+- * zero key is not safe.
++ * keys it knows and hands the matching one to OpenSSL. Factory units are
++ * provisioned with a random per-device key, so an unknown digest has to be
++ * re-keyed with the provisioning tool; it cannot be derived here.
+  */
+ #define GOODIX_581A_PSK_TAG 0xbb020001
+ 
+@@ -132,14 +132,6 @@ static const guint8 goodix_581a_psk_5xx[32] = {
+   0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
+ };
+ 
+-/* Goodix 511 key, in case a GM168 batch reuses the same provisioning. */
+-static const guint8 goodix_581a_psk_511[32] = {
+-  0xba, 0x1a, 0x86, 0x03, 0x7c, 0x1d, 0x3c, 0x71,
+-  0xc3, 0xaf, 0x34, 0x49, 0x55, 0xbd, 0x69, 0xa9,
+-  0xa9, 0x86, 0x1d, 0x9e, 0x91, 0x1f, 0xa2, 0x49,
+-  0x85, 0xb6, 0x77, 0xe8, 0xdb, 0xd7, 0x2d, 0x43,
+-};
+-
+ /* Erased flash, seen on parts that were never provisioned. */
+ static const guint8 goodix_581a_psk_erased[32] = {
+   0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+@@ -151,7 +143,6 @@ static const guint8 goodix_581a_psk_erased[32] = {
+ static const Goodix581aPskCandidate goodix_581a_psk_candidates[] = {
+   { "all-zero", goodix_581a_psk_zeros, sizeof (goodix_581a_psk_zeros) },
+   { "Goodix 5xx", goodix_581a_psk_5xx, sizeof (goodix_581a_psk_5xx) },
+-  { "Goodix 511", goodix_581a_psk_511, sizeof (goodix_581a_psk_511) },
+   { "erased-flash", goodix_581a_psk_erased, sizeof (goodix_581a_psk_erased) },
+ };
+ 
+@@ -226,8 +217,11 @@ on_581a_psk_read (FpDevice *dev, gboolean success, guint32 flags,
+         {
+           self->psk_mismatch = TRUE;
+           g_strlcpy (self->psk_digest, digest, sizeof (self->psk_digest));
+-          fp_warn ("581a: sensor PSK digest %s is not a known key; trying the "
+-                   "default key anyway", digest);
++          fp_warn ("581a: sensor PSK digest %s is not a known key; the sensor "
++                   "holds a random per-device PSK. Re-key it with the "
++                   "provisioning tool from the goodix-fingerprint-drivers "
++                   "repository (or extract the Windows-provisioned key); "
++                   "trying the default key anyway", digest);
+         }
+     }
+   else
+@@ -360,8 +354,11 @@ activate_complete (FpiSsm *ssm, FpDevice *dev, GError *error)
+       GError *psk_error =
+         g_error_new (G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+                      "581a: the sensor's PSK is not a known key "
+-                     "(SHA256(PSK)=%s); the driver cannot derive the TLS key, "
+-                     "so resetting the sensor cannot help (%s)",
++                     "(SHA256(PSK)=%s). Factory units use a random per-device "
++                     "key, so re-key the sensor with tools/provision_psk_581a.py "
++                     "from the goodix-fingerprint-drivers repository, or "
++                     "extract the Windows-provisioned key. Resetting the sensor "
++                     "cannot help (%s)",
+                      self->psk_digest, error->message);
+ 
+       self->activate_retries = 0;
+-- 
+2.56.1
+
+
+From d963b34c2b927fca6b538e5a4e6636feeefff047 Mon Sep 17 00:00:00 2001
+From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 13:25:09 +0530
+Subject: [PATCH 21/21] goodixtls: fix the preset PSK write payload length
+
+sizeof (payload) is the size of the guint8 pointer, not of the
+GoodixPresetPsk header stored in the buffer. The two happen to be 8 on
+64-bit, but on 32-bit the command is truncated by four bytes.
+---
+ libfprint/drivers/goodixtls/goodix.c | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/libfprint/drivers/goodixtls/goodix.c b/libfprint/drivers/goodixtls/goodix.c
+index 93fe143..bad37fe 100644
+--- a/libfprint/drivers/goodixtls/goodix.c
++++ b/libfprint/drivers/goodixtls/goodix.c
+@@ -1101,14 +1101,15 @@ goodix_send_preset_psk_write (FpDevice *dev, guint32 flags, guint8 *psk,
+       cb_info->user_data = user_data;
+ 
+       goodix_send_protocol (dev, GOODIX_CMD_PRESET_PSK_WRITE, payload,
+-                            sizeof (payload) + length, g_free, TRUE, GOODIX_TIMEOUT,
+-                            TRUE, goodix_receive_preset_psk_write, cb_info);
++                            sizeof (GoodixPresetPsk) + length, g_free, TRUE,
++                            GOODIX_TIMEOUT, TRUE,
++                            goodix_receive_preset_psk_write, cb_info);
+       return;
+     }
+ 
+   goodix_send_protocol (dev, GOODIX_CMD_PRESET_PSK_WRITE, payload,
+-                        sizeof (payload) + length, g_free, TRUE, GOODIX_TIMEOUT,
+-                        TRUE, NULL, NULL);
++                        sizeof (GoodixPresetPsk) + length, g_free, TRUE,
++                        GOODIX_TIMEOUT, TRUE, NULL, NULL);
+ }
+ 
+ void
 -- 
 2.56.1
 

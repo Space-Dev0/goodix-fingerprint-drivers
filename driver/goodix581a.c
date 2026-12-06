@@ -109,9 +109,9 @@ on_tls_init_ready (FpDevice *dev, gpointer user_data, GError *error)
 
 /* GM168SEC exposes SHA256(PSK) under preset-PSK tag 0xbb020001. A digest
  * cannot be turned back into the key, so the driver compares it against the
- * keys it knows and hands the matching one to OpenSSL. Units have been seen
- * with the all-zero key and with other provisioned keys, so assuming the
- * zero key is not safe.
+ * keys it knows and hands the matching one to OpenSSL. Factory units are
+ * provisioned with a random per-device key, so an unknown digest has to be
+ * re-keyed with the provisioning tool; it cannot be derived here.
  */
 #define GOODIX_581A_PSK_TAG 0xbb020001
 
@@ -132,14 +132,6 @@ static const guint8 goodix_581a_psk_5xx[32] = {
   0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
 };
 
-/* Goodix 511 key, in case a GM168 batch reuses the same provisioning. */
-static const guint8 goodix_581a_psk_511[32] = {
-  0xba, 0x1a, 0x86, 0x03, 0x7c, 0x1d, 0x3c, 0x71,
-  0xc3, 0xaf, 0x34, 0x49, 0x55, 0xbd, 0x69, 0xa9,
-  0xa9, 0x86, 0x1d, 0x9e, 0x91, 0x1f, 0xa2, 0x49,
-  0x85, 0xb6, 0x77, 0xe8, 0xdb, 0xd7, 0x2d, 0x43,
-};
-
 /* Erased flash, seen on parts that were never provisioned. */
 static const guint8 goodix_581a_psk_erased[32] = {
   0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
@@ -151,7 +143,6 @@ static const guint8 goodix_581a_psk_erased[32] = {
 static const Goodix581aPskCandidate goodix_581a_psk_candidates[] = {
   { "all-zero", goodix_581a_psk_zeros, sizeof (goodix_581a_psk_zeros) },
   { "Goodix 5xx", goodix_581a_psk_5xx, sizeof (goodix_581a_psk_5xx) },
-  { "Goodix 511", goodix_581a_psk_511, sizeof (goodix_581a_psk_511) },
   { "erased-flash", goodix_581a_psk_erased, sizeof (goodix_581a_psk_erased) },
 };
 
@@ -226,8 +217,11 @@ on_581a_psk_read (FpDevice *dev, gboolean success, guint32 flags,
         {
           self->psk_mismatch = TRUE;
           g_strlcpy (self->psk_digest, digest, sizeof (self->psk_digest));
-          fp_warn ("581a: sensor PSK digest %s is not a known key; trying the "
-                   "default key anyway", digest);
+          fp_warn ("581a: sensor PSK digest %s is not a known key; the sensor "
+                   "holds a random per-device PSK. Re-key it with the "
+                   "provisioning tool from the goodix-fingerprint-drivers "
+                   "repository (or extract the Windows-provisioned key); "
+                   "trying the default key anyway", digest);
         }
     }
   else
@@ -360,8 +354,11 @@ activate_complete (FpiSsm *ssm, FpDevice *dev, GError *error)
       GError *psk_error =
         g_error_new (G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
                      "581a: the sensor's PSK is not a known key "
-                     "(SHA256(PSK)=%s); the driver cannot derive the TLS key, "
-                     "so resetting the sensor cannot help (%s)",
+                     "(SHA256(PSK)=%s). Factory units use a random per-device "
+                     "key, so re-key the sensor with tools/provision_psk_581a.py "
+                     "from the goodix-fingerprint-drivers repository, or "
+                     "extract the Windows-provisioned key. Resetting the sensor "
+                     "cannot help (%s)",
                      self->psk_digest, error->message);
 
       self->activate_retries = 0;

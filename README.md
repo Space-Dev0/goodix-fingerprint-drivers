@@ -49,6 +49,21 @@ fprintd-enroll
 fprintd-verify
 ```
 
+If activation fails with `sensor PSK digest … is not a known key`, the sensor
+stores a random per-device key. Re-key it once with the provisioning tool:
+
+```bash
+uv sync
+sudo systemctl stop fprintd
+sudo .venv/bin/python tools/provision_psk_581a.py          # read-only report
+sudo .venv/bin/python tools/provision_psk_581a.py --write  # re-key to all-zero
+sudo systemctl start fprintd
+```
+
+Re-keying changes the key Windows Hello stored, so read the dual-boot warning
+in [the crypto notes](docs/02_CRYPTO_AND_TLS_PROTOCOL.md#311-re-keying-a-sensor-whose-psk-is-unknown)
+first.
+
 ---
 
 ## 📚 Deep-Dive Technical Documentation
@@ -86,7 +101,7 @@ For developers, security researchers, and package maintainers, the architecture 
 ├── driver/                                # Goodix 581a driver source & standalone patch
 │   ├── goodix581a.c                       # C driver implementation (SSM, FDT, Mode 1/5)
 │   ├── goodix581a.h                       # Device registers, 256B AFE config, FDT tables
-│   ├── goodix581a-sigfm.patch             # Nineteen-commit git-am series for the GoodixTLS community base
+│   ├── goodix581a-sigfm.patch             # Twenty-one-commit git-am series for the GoodixTLS community base
 │   └── sigfm/                             # SIGFM SIFT matcher module (C++)
 │       ├── sigfm.cpp
 │       ├── sigfm.hpp
@@ -96,7 +111,8 @@ For developers, security researchers, and package maintainers, the architecture 
 │   ├── capture_finger_xiaomi.py           # Standalone USB Mode 5 frame capture
 │   ├── live_view.py                       # Real-time visual sensor frame inspector
 │   ├── interactive_capture_581a.py        # Interactive test harness
-│   └── probe_581a.py                      # Device USB descriptor & protocol prober
+│   ├── probe_581a.py                      # Device USB descriptor & protocol prober
+│   └── provision_psk_581a.py              # Read or re-key the sensor PSK (0xE0/0xE4)
 └── udev/                                  # Hardware permission rules
     └── 99-goodix-581a.rules
 ```
