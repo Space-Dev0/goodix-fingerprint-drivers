@@ -73,16 +73,27 @@ Host (libfprint)                                MCU (Goodix 581a)
 
 ### 3.1 Pre-Shared Key (PSK) Matching
 
-During `ClientKeyExchange`, the MCU requests authentication via a known Pre-Shared Key (PSK). For the 581a series, the key matches the standard Goodix 5xx PSK table:
+During `ClientKeyExchange`, the MCU requests authentication via a Pre-Shared Key.
+The GM168 does not expose the key itself: tag `0xbb020001` returns
+`SHA256(PSK)`, which cannot be reversed into the key. Units have been observed
+with different provisioned keys, so the driver no longer assumes a single key.
 
-```c
-static const guint8 goodix_581a_psk[] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0xa0, 0xb0, 0xc0, 0xd0, 0xe0, 0xf0, 0x01, 0x02,
-    0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a
-};
-```
+At activation the driver reads the digest and compares it with the keys it
+knows (`goodix_581a_psk_candidates` in `goodix581a.c`):
+
+| Key | Value | SHA256(PSK) |
+| --- | --- | --- |
+| all-zero | 32 × `0x00` | `66687aad…5f2925` |
+| Goodix 5xx | 16 × `0x00`, then `a0 b0 c0 d0 e0 f0 01 02 03 04 05 06 07 08 09 0a` | `7c0df86d…06f7f1` |
+| Goodix 511 | `ba1a8603…d72d43` | `ca81beae…446166f` |
+| erased flash | 32 × `0xff` | `af961376…9c4051` |
+
+The digests are computed at runtime with GLib, so adding a key only means
+appending it to the table. When the digest matches, that key is handed to the
+TLS server for the handshake. When it does not, the driver logs the digest and
+still attempts the handshake with the legacy all-zero key; if that fails, the
+error reports the digest instead of resetting the sensor, because a key
+mismatch is persistent and a port reset cannot change it.
 
 ### 3.2 Handshake Failure Handling
 
@@ -99,9 +110,10 @@ a reboot the sensor otherwise derives its `Finished` record from stale key
 material. GM168 firmware needs its preset-PSK read (`0xE4`, tag `0xbb020001`)
 before the handshake to restore that state. The legacy 5xx and 511 drivers do
 this as `ACTIVATE_CHECK_PSK`; the 581a sequence now performs the same read as
-well and compares the returned SHA256 digest with the all-zero key the driver
-uses. Without the read a unit reproduced the failure after every restart, and
-with it the same unit handshakes on the first activation.
+well, uses the returned SHA256 digest to select the matching key (see 3.1) and
+restores the key state before the handshake. Without the read a unit
+reproduced the failure after every restart, and with it the same unit
+handshakes on the first activation.
 
 If a handshake still fails, the 581a driver additionally resets the USB port
 (releasing and re-claiming the interface) and retries activation once. The
@@ -109,6 +121,11 @@ sensor may need some time to recover after that reset, so an immediate retry
 can still fail; in that case the error says that the sensor keeps rejecting
 the handshake. A full power-off (shutdown, unplug the charger, hold the power
 button for about 20 seconds) is the fallback.
+
+That recovery only applies when the sensor's key is known. If the PSK digest
+does not match any candidate, the driver reports the digest and the handshake
+error without resetting the sensor: the key is genuinely different, so neither
+a port reset nor a power cycle can make the handshake succeed.
 
 ---
 

@@ -31,6 +31,13 @@ struct _FpiDeviceGoodixTls581a
   GoodixTls5xxPix *calibration_img;
   FpiSsm *scan_ssm;
   guint activate_retries;
+
+  /* Set when the sensor's PSK digest does not match any known key. The
+   * handshake is still attempted, but resetting the sensor cannot fix a key
+   * mismatch, so the retry path is skipped.
+   */
+  gboolean psk_mismatch;
+  gchar psk_digest[65];
 };
 
 G_DECLARE_FINAL_TYPE (FpiDeviceGoodixTls581a, fpi_device_goodixtls581a, FPI,
@@ -100,18 +107,53 @@ on_tls_init_ready (FpDevice *dev, gpointer user_data, GError *error)
   fpi_ssm_next_state (ssm);
 }
 
-/* SHA256 of the all-zero TLS PSK the driver hands to OpenSSL. GM168SEC
- * exposes this digest under tag 0xbb020001, so it can be used to verify that
- * the sensor still holds the key the handshake will use.
+/* GM168SEC exposes SHA256(PSK) under preset-PSK tag 0xbb020001. A digest
+ * cannot be turned back into the key, so the driver compares it against the
+ * keys it knows and hands the matching one to OpenSSL. Units have been seen
+ * with the all-zero key and with other provisioned keys, so assuming the
+ * zero key is not safe.
  */
-static const guint8 goodix_581a_psk_hash[32] = {
-  0x66, 0x68, 0x7a, 0xad, 0xf8, 0x62, 0xbd, 0x77,
-  0x6c, 0x8f, 0xc1, 0x8b, 0x8e, 0x9f, 0x8e, 0x20,
-  0x08, 0x97, 0x14, 0x85, 0x6e, 0xe2, 0x33, 0xb3,
-  0x90, 0x2a, 0x59, 0x1d, 0x0d, 0x5f, 0x29, 0x25,
+#define GOODIX_581A_PSK_TAG 0xbb020001
+
+typedef struct
+{
+  const gchar  *name;
+  const guint8 *key;
+  guint16       length;
+} Goodix581aPskCandidate;
+
+static const guint8 goodix_581a_psk_zeros[32] = { 0 };
+
+/* Classic Goodix 5xx key: 16 zero bytes followed by the a0..0a pattern. */
+static const guint8 goodix_581a_psk_5xx[32] = {
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0xa0, 0xb0, 0xc0, 0xd0, 0xe0, 0xf0, 0x01, 0x02,
+  0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
 };
 
-#define GOODIX_581A_PSK_TAG 0xbb020001
+/* Goodix 511 key, in case a GM168 batch reuses the same provisioning. */
+static const guint8 goodix_581a_psk_511[32] = {
+  0xba, 0x1a, 0x86, 0x03, 0x7c, 0x1d, 0x3c, 0x71,
+  0xc3, 0xaf, 0x34, 0x49, 0x55, 0xbd, 0x69, 0xa9,
+  0xa9, 0x86, 0x1d, 0x9e, 0x91, 0x1f, 0xa2, 0x49,
+  0x85, 0xb6, 0x77, 0xe8, 0xdb, 0xd7, 0x2d, 0x43,
+};
+
+/* Erased flash, seen on parts that were never provisioned. */
+static const guint8 goodix_581a_psk_erased[32] = {
+  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+};
+
+static const Goodix581aPskCandidate goodix_581a_psk_candidates[] = {
+  { "all-zero", goodix_581a_psk_zeros, sizeof (goodix_581a_psk_zeros) },
+  { "Goodix 5xx", goodix_581a_psk_5xx, sizeof (goodix_581a_psk_5xx) },
+  { "Goodix 511", goodix_581a_psk_511, sizeof (goodix_581a_psk_511) },
+  { "erased-flash", goodix_581a_psk_erased, sizeof (goodix_581a_psk_erased) },
+};
 
 static void
 on_581a_firmware_version (FpDevice *dev, gchar *firmware,
@@ -137,6 +179,7 @@ on_581a_psk_read (FpDevice *dev, gboolean success, guint32 flags,
                   GError *error)
 {
   FpiSsm *ssm = user_data;
+  FpiDeviceGoodixTls581a *self = FPI_DEVICE_GOODIXTLS581A (dev);
 
   if (error)
     {
@@ -150,12 +193,42 @@ on_581a_psk_read (FpDevice *dev, gboolean success, guint32 flags,
     }
 
   if (success && flags == GOODIX_581A_PSK_TAG &&
-      length == sizeof (goodix_581a_psk_hash) && psk)
+      length == sizeof (goodix_581a_psk_zeros) && psk)
     {
-      if (memcmp (psk, goodix_581a_psk_hash, sizeof (goodix_581a_psk_hash)))
-        fp_warn ("581a: sensor PSK differs from the driver's TLS key");
+      g_autofree gchar *digest = data_to_str (psk, length);
+      const Goodix581aPskCandidate *match = NULL;
+
+      for (guint i = 0; i < G_N_ELEMENTS (goodix_581a_psk_candidates); i++)
+        {
+          const Goodix581aPskCandidate *candidate =
+            &goodix_581a_psk_candidates[i];
+          g_autofree gchar *candidate_digest =
+            g_compute_checksum_for_data (G_CHECKSUM_SHA256,
+                                         candidate->key,
+                                         candidate->length);
+
+          if (g_strcmp0 (digest, candidate_digest) == 0)
+            {
+              match = candidate;
+              break;
+            }
+        }
+
+      if (match)
+        {
+          goodix_set_tls_psk (dev, match->key, match->length);
+          self->psk_mismatch = FALSE;
+          self->psk_digest[0] = '\0';
+          fp_warn ("581a: sensor PSK matches the %s key; using it for TLS",
+                   match->name);
+        }
       else
-        fp_dbg ("581a: sensor PSK matches the driver's TLS key");
+        {
+          self->psk_mismatch = TRUE;
+          g_strlcpy (self->psk_digest, digest, sizeof (self->psk_digest));
+          fp_warn ("581a: sensor PSK digest %s is not a known key; trying the "
+                   "default key anyway", digest);
+        }
     }
   else
     {
@@ -191,12 +264,12 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
       break;
 
     case ACTIVATE_CHECK_PSK:
-      /* Besides validating the key, this read resets the sensor's TLS key
+      /* Besides selecting the key, this read resets the sensor's TLS key
        * state. Skipping it leaves a unit that was powered on after a failed
        * session rejecting every handshake until it is power-cycled.
        */
       goodix_send_gm168_preset_psk_read (dev, GOODIX_581A_PSK_TAG,
-                                         sizeof (goodix_581a_psk_hash),
+                                         sizeof (goodix_581a_psk_zeros),
                                          on_581a_psk_read, ssm);
       break;
 
@@ -261,6 +334,14 @@ activate_complete (FpiSsm *ssm, FpDevice *dev, GError *error)
   if (!error)
     {
       self->activate_retries = 0;
+      if (self->psk_mismatch)
+        {
+          fp_warn ("581a: handshake succeeded although the PSK digest %s is "
+                   "not a known key; the digest does not identify the TLS key",
+                   self->psk_digest);
+          self->psk_mismatch = FALSE;
+          self->psk_digest[0] = '\0';
+        }
       fp_dbg ("581a activation successfully completed!");
       fpi_image_device_activate_complete (FP_IMAGE_DEVICE (dev), NULL);
       return;
@@ -268,6 +349,26 @@ activate_complete (FpiSsm *ssm, FpDevice *dev, GError *error)
 
   fp_err ("581a failed during activation: %s (code: %d)", error->message,
           error->code);
+
+  /* A key mismatch is persistent: the sensor stores a PSK that does not
+   * match any key the driver knows, so neither the protocol reset nor a USB
+   * port reset can make the handshake succeed. Report the digest instead of
+   * retrying and telling the user to power-cycle.
+   */
+  if (self->psk_mismatch)
+    {
+      GError *psk_error =
+        g_error_new (G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+                     "581a: the sensor's PSK is not a known key "
+                     "(SHA256(PSK)=%s); the driver cannot derive the TLS key, "
+                     "so resetting the sensor cannot help (%s)",
+                     self->psk_digest, error->message);
+
+      self->activate_retries = 0;
+      g_clear_error (&error);
+      fpi_image_device_activate_complete (FP_IMAGE_DEVICE (dev), psk_error);
+      return;
+    }
 
   /* A rejected TLS handshake leaves the sensor's session unusable until the
    * next reset. Retry once: activation starts with a NOP and a reset command,
@@ -319,6 +420,8 @@ dev_activate (FpImageDevice *img_dev)
   FpiDeviceGoodixTls581a *self = FPI_DEVICE_GOODIXTLS581A (dev);
 
   self->activate_retries = 0;
+  self->psk_mismatch = FALSE;
+  self->psk_digest[0] = '\0';
   fpi_ssm_start (fpi_ssm_new (dev, activate_run_state, ACTIVATE_NUM_STATES),
                  activate_complete);
 }
