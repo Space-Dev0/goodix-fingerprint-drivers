@@ -27,6 +27,48 @@ goodix_581a_stream_to_image_index (guint stream_index)
   return y * GOODIX_581A_WIDTH + x;
 }
 
+typedef enum {
+  GOODIX_581A_OTP_DAC_NONE = 0,
+  GOODIX_581A_OTP_DAC_FT,
+  GOODIX_581A_OTP_DAC_MT,
+  GOODIX_581A_OTP_DAC_FALLBACK,
+} Goodix581aOtpDacSource;
+
+typedef struct
+{
+  gboolean               ft_info_valid;
+  gboolean               ft_dac_valid;
+  gboolean               mt_info_valid;
+  gboolean               mt_dac_valid;
+  Goodix581aOtpDacSource dac_source;
+  guint8                 dac[4];
+  gboolean               has_tcode_diff;
+  guint16                tcode;
+  guint16                diff;
+  gboolean               has_fdt_offset;
+  guint8                 fdt_offset;
+} Goodix581aOtpCalib;
+
+guint8 goodix_581a_otp_crc8 (const guint8 *data,
+                             gsize         length);
+
+void goodix_581a_decode_otp (const guint8        otp[64],
+                             Goodix581aOtpCalib *calib);
+
+void goodix_581a_apply_otp_to_payloads (const Goodix581aOtpCalib *calib,
+                                        guint8                   *mcu_config,
+                                        gsize                     mcu_config_len,
+                                        guint8                   *fdt_down,
+                                        gsize                     fdt_down_len,
+                                        guint8                   *fdt_up,
+                                        gsize                     fdt_up_len,
+                                        guint8                   *get_image_mode1,
+                                        gsize                     get_image_mode1_len,
+                                        guint8                   *get_image_mode5,
+                                        gsize                     get_image_mode5_len,
+                                        guint8                   *payload_36,
+                                        gsize                     payload_36_len);
+
 // Xiaomi GM168 256-byte authentic hardware configuration table
 static const guint8 goodix_581a_config[256] = {
   0x58, 0x11, 0x60, 0x71, 0x2c, 0x9d, 0x2c, 0xc9, 0x1c, 0xe5, 0x18, 0xfd, 0x00, 0xfd, 0x00, 0xfd,

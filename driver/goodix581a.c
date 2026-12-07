@@ -31,6 +31,7 @@ struct _FpiDeviceGoodixTls581a
   GoodixTls5xxPix *calibration_img;
   FpiSsm *scan_ssm;
   guint activate_retries;
+  guint spi_reset_retries;
 
   /* Set when the sensor's PSK digest does not match any known key. The
    * handshake is still attempted, but resetting the sensor cannot fix a key
@@ -46,6 +47,16 @@ struct _FpiDeviceGoodixTls581a
   guint32 chip_id;
   guint8 otp[64];
   gboolean otp_valid;
+
+  /* Mutable per-device copies of the configuration table and command payloads
+   * patched from OTP during activation.
+   */
+  guint8 mcu_config[sizeof (goodix_581a_config)];
+  guint8 fdt_down[sizeof (goodix_581a_fdt_down)];
+  guint8 fdt_up[sizeof (goodix_581a_fdt_up)];
+  guint8 get_image_mode1[sizeof (goodix_581a_get_image_mode1)];
+  guint8 get_image_mode5[sizeof (goodix_581a_get_image_mode5)];
+  guint8 payload_36[sizeof (goodix_581a_payload_36)];
 };
 
 G_DECLARE_FINAL_TYPE (FpiDeviceGoodixTls581a, fpi_device_goodixtls581a, FPI,
@@ -172,9 +183,52 @@ on_581a_firmware_version (FpDevice *dev, gchar *firmware,
   fpi_ssm_next_state (ssm);
 }
 
+static void
+goodix_581a_reset_payloads (FpiDeviceGoodixTls581a *self)
+{
+  memcpy (self->mcu_config, goodix_581a_config, sizeof (self->mcu_config));
+  memcpy (self->fdt_down, goodix_581a_fdt_down, sizeof (self->fdt_down));
+  memcpy (self->fdt_up, goodix_581a_fdt_up, sizeof (self->fdt_up));
+  memcpy (self->get_image_mode1, goodix_581a_get_image_mode1,
+          sizeof (self->get_image_mode1));
+  memcpy (self->get_image_mode5, goodix_581a_get_image_mode5,
+          sizeof (self->get_image_mode5));
+  memcpy (self->payload_36, goodix_581a_payload_36, sizeof (self->payload_36));
+}
+
+/* 0xa2 toggles the sensor reset pin and returns a 3-byte status header
+ * ([status, irq_lo, irq_hi]). Wait 15 ms before probing SPI register 0x0000
+ * so the sensor die finishes waking up (matching Windows Sleep(10)).
+ */
+static void
+on_581a_reset_reply (FpDevice *dev, guint8 *data, guint16 length,
+                     gpointer user_data, GError *error)
+{
+  FpiSsm *ssm = user_data;
+
+  if (error)
+    {
+      fpi_ssm_mark_failed (ssm, error);
+      return;
+    }
+
+  if (data && length > 0)
+    {
+      g_autofree gchar *reply = data_to_str (data, length);
+      fp_warn ("581a: reset reply (%u bytes): %s", length, reply);
+    }
+  else
+    {
+      fp_warn ("581a: reset reply was empty");
+    }
+
+  fpi_ssm_next_state_delayed (ssm, 15);
+}
+
 /* 0x82 returns the sensor die ID (four bytes, e.g. 0f a6 00 22 for a
- * GF3258 DN2). Windows selects the config template and image handler from
- * it, so log it even though this driver currently uses one profile.
+ * GF3258 DN2). When the sensor die does not respond over SPI it returns
+ * 00 00 00 00, which causes subsequent 0x20 image captures to hang waiting
+ * for a sensor interrupt; retry reset once before failing activation.
  */
 static void
 on_581a_chip_id (FpDevice *dev, guint8 *data, guint16 length,
@@ -186,8 +240,7 @@ on_581a_chip_id (FpDevice *dev, guint8 *data, guint16 length,
   if (error)
     {
       fp_warn ("581a: chip ID read failed: %s", error->message);
-      g_clear_error (&error);
-      fpi_ssm_next_state (ssm);
+      fpi_ssm_mark_failed (ssm, error);
       return;
     }
 
@@ -200,16 +253,339 @@ on_581a_chip_id (FpDevice *dev, guint8 *data, guint16 length,
     }
   else
     {
+      self->chip_id = 0;
       fp_warn ("581a: chip ID reply has unexpected length %u", length);
+    }
+
+  if (self->chip_id == 0)
+    {
+      if (self->spi_reset_retries < 1)
+        {
+          self->spi_reset_retries++;
+          fp_warn ("581a: sensor die did not answer SPI (chip ID 00 00 00 00); "
+                   "retrying sensor reset");
+          fpi_ssm_jump_to_state_delayed (ssm, ACTIVATE_RESET, 20);
+          return;
+        }
+
+      fpi_ssm_mark_failed (ssm,
+                           g_error_new (G_IO_ERROR, G_IO_ERROR_NOT_FOUND,
+                                        "581a: sensor die did not answer SPI "
+                                        "after reset (chip ID 00 00 00 00)"));
+      return;
     }
 
   fpi_ssm_next_state (ssm);
 }
 
+static gboolean
+goodix_581a_bytes_nonzero (const guint8 *data, gsize len)
+{
+  for (gsize i = 0; i < len; i++)
+    {
+      if (data[i] == 0)
+        return FALSE;
+    }
+
+  return TRUE;
+}
+
+static const gchar *
+goodix_581a_dac_source_str (Goodix581aOtpDacSource src)
+{
+  switch (src)
+    {
+    case GOODIX_581A_OTP_DAC_FT:
+      return "FT";
+    case GOODIX_581A_OTP_DAC_MT:
+      return "MT";
+    case GOODIX_581A_OTP_DAC_FALLBACK:
+      return "fallback";
+    case GOODIX_581A_OTP_DAC_NONE:
+    default:
+      return "none";
+    }
+}
+
+/* Goodix OTP CRC-8: polynomial 0x07, non-reflected, initial 0x00, inverted
+ * final remainder (matches Wbdi.dll 0x1800c50e0 / table at 0x1801fcad0).
+ */
+guint8
+goodix_581a_otp_crc8 (const guint8 *data, gsize length)
+{
+  guint8 crc = 0;
+
+  for (gsize i = 0; i < length; i++)
+    {
+      crc ^= data[i];
+      for (int bit = 0; bit < 8; bit++)
+        crc = (crc & 0x80) ? ((guint8) ((crc << 1) ^ 0x07)) : ((guint8) (crc << 1));
+    }
+
+  return (guint8) (~crc);
+}
+
+/* Validate and decode the 64-byte GM168 OTP following Wbdi.dll
+ * (milan_hu_series_update_dac_register_from_otp / _MilanHUSerGetTcodeAndDiffFromOtp
+ * / _MilanFSerGetFdtOffsetFromOtp).
+ */
+void
+goodix_581a_decode_otp (const guint8 otp[64], Goodix581aOtpCalib *calib)
+{
+  guint8 ft_info[23];
+  guint8 mt_info[23];
+  gsize pos = 0;
+
+  memset (calib, 0, sizeof (*calib));
+
+  /* FT_INFO CRC: otp[0x0b..0x15] || otp[0x1c] || otp[0x32..0x3b] || otp[0x3e] -> otp[0x3d] */
+  memcpy (ft_info + pos, otp + 0x0b, 11);
+  pos += 11;
+  ft_info[pos++] = otp[0x1c];
+  memcpy (ft_info + pos, otp + 0x32, 10);
+  pos += 10;
+  ft_info[pos++] = otp[0x3e];
+  calib->ft_info_valid =
+    goodix_581a_bytes_nonzero (otp + 0x32, 4) &&
+    goodix_581a_otp_crc8 (ft_info, pos) == otp[0x3d];
+
+  calib->ft_dac_valid =
+    goodix_581a_bytes_nonzero (otp + 0x32, 4) &&
+    goodix_581a_otp_crc8 (otp + 0x32, 4) == otp[0x3e];
+
+  /* MT_INFO CRC: otp[0x16..0x1b] || otp[0x1d..0x23] || otp[0x28..0x31] -> otp[0x3f] */
+  pos = 0;
+  memcpy (mt_info + pos, otp + 0x16, 6);
+  pos += 6;
+  memcpy (mt_info + pos, otp + 0x1d, 7);
+  pos += 7;
+  memcpy (mt_info + pos, otp + 0x28, 10);
+  pos += 10;
+  calib->mt_info_valid =
+    goodix_581a_bytes_nonzero (otp + 0x2e, 4) &&
+    goodix_581a_otp_crc8 (mt_info, pos) == otp[0x3f];
+
+  calib->mt_dac_valid =
+    goodix_581a_bytes_nonzero (otp + 0x2e, 4) &&
+    goodix_581a_otp_crc8 (otp + 0x2e, 4) == otp[0x16];
+
+  if (calib->ft_info_valid || calib->ft_dac_valid)
+    {
+      calib->dac_source = GOODIX_581A_OTP_DAC_FT;
+      memcpy (calib->dac, otp + 0x32, 4);
+    }
+  else if (calib->mt_info_valid || calib->mt_dac_valid)
+    {
+      calib->dac_source = GOODIX_581A_OTP_DAC_MT;
+      memcpy (calib->dac, otp + 0x2e, 4);
+    }
+  else
+    {
+      guint8 matches = 0;
+
+      for (int i = 0; i < 4; i++)
+        {
+          if (otp[0x2e + i] != 0 && otp[0x2e + i] == otp[0x32 + i])
+            matches++;
+        }
+
+      if (matches == 4)
+        {
+          calib->dac_source = GOODIX_581A_OTP_DAC_FALLBACK;
+          memcpy (calib->dac, otp + 0x32, 4);
+        }
+      else if (matches == 3)
+        {
+          gboolean all_nonzero = TRUE;
+
+          for (int i = 0; i < 4; i++)
+            {
+              if (otp[0x2e + i] == otp[0x32 + i])
+                {
+                  calib->dac[i] = otp[0x2e + i];
+                }
+              else
+                {
+                  guint sum = (guint) otp[0x2e + ((i + 1) & 3)] +
+                              (guint) otp[0x2e + ((i + 2) & 3)] +
+                              (guint) otp[0x2e + ((i + 3) & 3)];
+                  calib->dac[i] = (guint8) (sum / 3);
+                }
+
+              if (calib->dac[i] == 0)
+                all_nonzero = FALSE;
+            }
+
+          if (all_nonzero)
+            calib->dac_source = GOODIX_581A_OTP_DAC_FALLBACK;
+          else
+            memset (calib->dac, 0, sizeof (calib->dac));
+        }
+    }
+
+  /* Tcode / diff byte at otp[0x2a..0x2d] (covered by MT_INFO when only MT ran). */
+  {
+    guint8 raw = 0;
+
+    if (otp[0x2a] != 0 && otp[0x2a] == (guint8) (~otp[0x2b]))
+      raw = otp[0x2a];
+    else if (otp[0x2d] != 0 && otp[0x2d] == (guint8) (~otp[0x2b]))
+      raw = otp[0x2d];
+    else if (otp[0x2a] != 0 && otp[0x2d] == otp[0x2a])
+      raw = otp[0x2a];
+
+    if (raw != 0)
+      {
+        guint32 tcode = (((guint32) (raw >> 4) & 0x0f) + 1u) << 4;
+        guint32 diff = ((((((guint32) (raw & 0x0f) + 2u) * 100u * 0x100u) / tcode) / 3u) >> 4) & 0xffu;
+
+        calib->has_tcode_diff = TRUE;
+        calib->tcode = (guint16) tcode;
+        calib->diff = (guint16) diff;
+      }
+  }
+
+  /* 2-of-3 vote for FDT offset in otp[0x1b] (bits[1:0], bits[5:4], ~bits[3:2]). */
+  {
+    guint8 v = otp[0x1b];
+    guint8 a = v & 0x03;
+    guint8 b = (v >> 4) & 0x03;
+    guint8 c = ((guint8) (~v) >> 2) & 0x03;
+
+    if (a == b || a == c)
+      {
+        calib->has_fdt_offset = TRUE;
+        calib->fdt_offset = a;
+      }
+    else if (b == c)
+      {
+        calib->has_fdt_offset = TRUE;
+        calib->fdt_offset = b;
+      }
+  }
+}
+
+static void
+patch_dac_le16_array (guint8 *buf, gsize buf_len, gsize offset,
+                      const guint8 dac[4])
+{
+  if (!buf || offset + 8 > buf_len)
+    return;
+
+  for (gsize i = 0; i < 4; i++)
+    {
+      buf[offset + i * 2] = dac[i];
+      buf[offset + i * 2 + 1] = 0x00;
+    }
+}
+
+static void
+patch_config_reg_mode (guint8 *cfg, gsize cfg_len, guint8 start_off,
+                       guint8 len, guint16 target_reg, guint16 val,
+                       gboolean preserve_high_byte)
+{
+  gsize end_off;
+
+  if (!cfg || cfg_len < 256)
+    return;
+
+  end_off = (gsize) start_off + (gsize) len;
+  if (end_off > cfg_len - 2)
+    return;
+
+  for (gsize off = start_off; off + 4 <= end_off; off += 4)
+    {
+      guint16 reg = (guint16) cfg[off] | ((guint16) cfg[off + 1] << 8);
+
+      if (reg == target_reg)
+        {
+          guint16 next_val = val;
+
+          if (preserve_high_byte)
+            {
+              guint16 cur = (guint16) cfg[off + 2] | ((guint16) cfg[off + 3] << 8);
+              next_val = (cur & 0xff00u) | (val & 0x00ffu);
+            }
+
+          cfg[off + 2] = (guint8) (next_val & 0xffu);
+          cfg[off + 3] = (guint8) ((next_val >> 8) & 0xffu);
+          return;
+        }
+    }
+}
+
+static void
+update_config_checksum (guint8 *cfg, gsize cfg_len)
+{
+  guint32 sum = 0xa5a5u;
+  guint16 csum;
+
+  if (!cfg || cfg_len < 256)
+    return;
+
+  for (gsize off = 0; off < 254; off += 2)
+    sum += (guint32) cfg[off] | ((guint32) cfg[off + 1] << 8);
+
+  csum = (guint16) (0u - sum);
+  cfg[254] = (guint8) (csum & 0xffu);
+  cfg[255] = (guint8) ((csum >> 8) & 0xffu);
+}
+
+void
+goodix_581a_apply_otp_to_payloads (const Goodix581aOtpCalib *calib,
+                                   guint8                   *mcu_config,
+                                   gsize                     mcu_config_len,
+                                   guint8                   *fdt_down,
+                                   gsize                     fdt_down_len,
+                                   guint8                   *fdt_up,
+                                   gsize                     fdt_up_len,
+                                   guint8                   *get_image_mode1,
+                                   gsize                     get_image_mode1_len,
+                                   guint8                   *get_image_mode5,
+                                   gsize                     get_image_mode5_len,
+                                   guint8                   *payload_36,
+                                   gsize                     payload_36_len)
+{
+  g_return_if_fail (calib != NULL);
+
+  if (calib->dac_source != GOODIX_581A_OTP_DAC_NONE)
+    {
+      patch_dac_le16_array (fdt_down, fdt_down_len, 2, calib->dac);
+      patch_dac_le16_array (fdt_down, fdt_down_len, 26, calib->dac);
+      patch_dac_le16_array (fdt_up, fdt_up_len, 2, calib->dac);
+      patch_dac_le16_array (get_image_mode1, get_image_mode1_len, 2, calib->dac);
+      patch_dac_le16_array (get_image_mode5, get_image_mode5_len, 2, calib->dac);
+      patch_dac_le16_array (payload_36, payload_36_len, 2, calib->dac);
+    }
+
+  if (mcu_config && mcu_config_len >= 256)
+    {
+      if (calib->has_tcode_diff)
+        {
+          if (calib->tcode > 0)
+            patch_config_reg_mode (mcu_config, mcu_config_len,
+                                   mcu_config[9], mcu_config[10],
+                                   0x005cu, calib->tcode, FALSE);
+          if (calib->diff > 0)
+            patch_config_reg_mode (mcu_config, mcu_config_len,
+                                   mcu_config[5], mcu_config[6],
+                                   0x0082u, (guint16) ((calib->diff << 8) | 0x0080u),
+                                   FALSE);
+        }
+
+      if (calib->has_fdt_offset && calib->fdt_offset > 0)
+        patch_config_reg_mode (mcu_config, mcu_config_len,
+                               mcu_config[5], mcu_config[6],
+                               0x0056u, (guint16) (calib->fdt_offset + 4u),
+                               TRUE);
+
+      update_config_checksum (mcu_config, mcu_config_len);
+    }
+}
+
 /* 0xa6 returns the 64-byte sensor OTP. It holds the per-unit calibration
  * (tcode, diff, FDT offset, DAC pairs) that Windows patches into the 0x90
- * config and image payloads. Log it in full so a failing unit can be compared
- * against a working one.
+ * config and image payloads.
  */
 static void
 on_581a_otp (FpDevice *dev, guint8 *data, guint16 length,
@@ -228,10 +604,38 @@ on_581a_otp (FpDevice *dev, guint8 *data, guint16 length,
 
   if (data && length == sizeof (self->otp))
     {
+      Goodix581aOtpCalib calib;
+
       memcpy (self->otp, data, sizeof (self->otp));
       self->otp_valid = TRUE;
       g_autofree gchar *otp = data_to_str (data, length);
       fp_warn ("581a: sensor OTP %s", otp);
+
+      goodix_581a_decode_otp (self->otp, &calib);
+      goodix_581a_apply_otp_to_payloads (&calib,
+                                         self->mcu_config, sizeof (self->mcu_config),
+                                         self->fdt_down, sizeof (self->fdt_down),
+                                         self->fdt_up, sizeof (self->fdt_up),
+                                         self->get_image_mode1, sizeof (self->get_image_mode1),
+                                         self->get_image_mode5, sizeof (self->get_image_mode5),
+                                         self->payload_36, sizeof (self->payload_36));
+
+      if (calib.dac_source != GOODIX_581A_OTP_DAC_NONE || calib.has_tcode_diff)
+        fp_warn ("581a: OTP calibration applied: dac_src=%s dacs=%02x %02x %02x %02x "
+                 "tcode=%s0x%03x diff=0x%02x fdt_offset=%s%u "
+                 "(crc ft=%d/%d mt=%d/%d, cfg_csum=%02x%02x)",
+                 goodix_581a_dac_source_str (calib.dac_source),
+                 calib.dac[0], calib.dac[1], calib.dac[2], calib.dac[3],
+                 calib.has_tcode_diff ? "" : "default/", calib.tcode, calib.diff,
+                 calib.has_fdt_offset ? "" : "none/", calib.fdt_offset,
+                 calib.ft_info_valid, calib.ft_dac_valid,
+                 calib.mt_info_valid, calib.mt_dac_valid,
+                 self->mcu_config[254], self->mcu_config[255]);
+      else
+        fp_warn ("581a: OTP contains no valid calibration (crc ft=%d/%d mt=%d/%d); "
+                 "using default config and DACs",
+                 calib.ft_info_valid, calib.ft_dac_valid,
+                 calib.mt_info_valid, calib.mt_dac_valid);
     }
   else
     {
@@ -262,7 +666,7 @@ on_581a_cmd_reply (FpDevice *dev, guint8 *data, guint16 length,
   if (data && length > 0)
     {
       g_autofree gchar *reply = data_to_str (data, length);
-      fp_dbg ("581a: command reply (%u bytes) %s", length, reply);
+      fp_warn ("581a: command reply (%u bytes): %s", length, reply);
     }
 
   fpi_ssm_next_state (ssm);
@@ -340,6 +744,7 @@ on_581a_psk_read (FpDevice *dev, gboolean success, guint32 flags,
 static void
 activate_run_state (FpiSsm *ssm, FpDevice *dev)
 {
+  FpiDeviceGoodixTls581a *self = FPI_DEVICE_GOODIXTLS581A (dev);
   static const guint8 reset_payload[] = {0x05, 0x14};
   static const guint8 reg_payload[] = {0x00, 0x00, 0x00, 0x04, 0x00};
   static const guint8 otp_payload[] = {0x40, 0x00};
@@ -373,7 +778,7 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
 
     case ACTIVATE_RESET:
       goodix_send_protocol (dev, GOODIX_CMD_RESET, reset_payload, sizeof (reset_payload),
-                            NULL, TRUE, 500, TRUE, goodixtls5xx_check_none_cmd, ssm);
+                            NULL, TRUE, 500, TRUE, on_581a_reset_reply, ssm);
       break;
 
     case ACTIVATE_READ_REG:
@@ -396,8 +801,8 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
       break;
 
     case ACTIVATE_UPLOAD_MCU_CONFIG:
-      goodix_send_upload_config_mcu (dev, (guint8 *) goodix_581a_config,
-                                     sizeof (goodix_581a_config), NULL,
+      goodix_send_upload_config_mcu (dev, self->mcu_config,
+                                     sizeof (self->mcu_config), NULL,
                                      goodixtls5xx_check_config_upload, ssm);
       break;
 
@@ -418,7 +823,7 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
 
     case ACTIVATE_CMD_36:
       goodix_send_protocol (dev, GOODIX_CMD_MCU_SWITCH_TO_FDT_MODE,
-                            goodix_581a_payload_36, sizeof (goodix_581a_payload_36),
+                            self->payload_36, sizeof (self->payload_36),
                             NULL, TRUE, 500, TRUE, on_581a_cmd_reply, ssm);
       break;
     }
@@ -471,30 +876,37 @@ activate_complete (FpiSsm *ssm, FpDevice *dev, GError *error)
       return;
     }
 
-  /* A rejected TLS handshake leaves the sensor's session unusable until the
-   * next reset. Retry once: activation starts with a NOP and a reset command,
-   * which recovers a transient failure and only costs one extra attempt when
-   * the sensor stays wedged.
+  /* A rejected TLS handshake or unresponsive SPI die can leave the sensor
+   * wedged until a USB port reset clears it. Retry once: activation starts
+   * with a NOP and a reset command, which recovers a transient failure and
+   * only costs one extra attempt when the sensor stays wedged.
    */
   if (self->activate_retries < 1)
     {
       GError *cleanup_error = NULL;
+      gboolean spi_unresponsive = (self->chip_id == 0);
 
       self->activate_retries++;
+      self->spi_reset_retries = 0;
+      self->chip_id = 0;
+      self->otp_valid = FALSE;
+      goodix_581a_reset_payloads (self);
       g_clear_error (&error);
-      fp_warn ("581a: restarting activation after a failed TLS setup");
+      fp_warn ("581a: restarting activation after %s",
+               spi_unresponsive ? "unresponsive sensor SPI" : "a failed TLS setup");
 
       goodix_shutdown_tls (dev, &cleanup_error);
       g_clear_error (&cleanup_error);
       goodix_reset_state (dev);
 
-      /* A rejected handshake can leave the sensor in a state that ignores the
-       * protocol reset command, but a USB port reset clears it. Recovery may
-       * still take a few seconds, so a second failure is reported to the user.
+      /* A rejected handshake or stuck sensor die can leave the sensor in a
+       * state that ignores the protocol reset command, but a USB port reset
+       * clears it. Recovery may still take a few seconds, so a second failure
+       * is reported to the user.
        */
       if (goodix_usb_reset (dev, &cleanup_error))
         {
-          fp_warn ("581a: reset the sensor after the failed handshake");
+          fp_warn ("581a: reset the sensor after the failed activation");
         }
       else
         {
@@ -508,8 +920,13 @@ activate_complete (FpiSsm *ssm, FpDevice *dev, GError *error)
       return;
     }
 
-  fp_warn ("581a: the sensor keeps rejecting the TLS handshake; power-cycle "
-           "the machine if this persists");
+  if (self->chip_id == 0)
+    fp_warn ("581a: the sensor die remains unresponsive over SPI (chip ID "
+             "00 00 00 00); power-cycle the machine or check hardware if this "
+             "persists");
+  else
+    fp_warn ("581a: the sensor keeps rejecting the TLS handshake; power-cycle "
+             "the machine if this persists");
   self->activate_retries = 0;
   fpi_image_device_activate_complete (FP_IMAGE_DEVICE (dev), error);
 }
@@ -521,10 +938,12 @@ dev_activate (FpImageDevice *img_dev)
   FpiDeviceGoodixTls581a *self = FPI_DEVICE_GOODIXTLS581A (dev);
 
   self->activate_retries = 0;
+  self->spi_reset_retries = 0;
   self->psk_mismatch = FALSE;
   self->psk_digest[0] = '\0';
   self->chip_id = 0;
   self->otp_valid = FALSE;
+  goodix_581a_reset_payloads (self);
   fpi_ssm_start (fpi_ssm_new (dev, activate_run_state, ACTIVATE_NUM_STATES),
                  activate_complete);
 }
@@ -898,29 +1317,29 @@ scan_581a_run_state (FpiSsm *ssm, FpDevice *dev)
           return;
         }
       fp_dbg ("581a: Reading ambient baseline...");
-      goodix_tls_read_image (dev, goodix_581a_get_image_mode1,
-                             sizeof (goodix_581a_get_image_mode1),
+      goodix_tls_read_image (dev, self->get_image_mode1,
+                             sizeof (self->get_image_mode1),
                              on_581a_calib_read, ssm);
       break;
 
     case SCAN_581A_ARM_TOUCH:
       fp_dbg ("581a: Arming FDT touch detection...");
       goodix_send_protocol (dev, GOODIX_CMD_MCU_SWITCH_TO_FDT_DOWN,
-                            goodix_581a_fdt_down, sizeof (goodix_581a_fdt_down),
+                            self->fdt_down, sizeof (self->fdt_down),
                             NULL, TRUE, 0, TRUE, on_581a_touch_detected, ssm);
       break;
 
     case SCAN_581A_CAPTURE:
       fp_dbg ("581a: Capturing Mode 5 image...");
-      goodix_tls_read_image (dev, goodix_581a_get_image_mode5,
-                             sizeof (goodix_581a_get_image_mode5),
+      goodix_tls_read_image (dev, self->get_image_mode5,
+                             sizeof (self->get_image_mode5),
                              on_581a_mode5_read, ssm);
       break;
 
     case SCAN_581A_AWAIT_UP:
       fp_dbg ("581a: Arming FDT finger release detection...");
       goodix_send_protocol (dev, GOODIX_CMD_MCU_SWITCH_TO_FDT_UP,
-                            goodix_581a_fdt_up, sizeof (goodix_581a_fdt_up),
+                            self->fdt_up, sizeof (self->fdt_up),
                             NULL, TRUE, 0, TRUE, on_581a_touch_up, ssm);
       break;
     }
