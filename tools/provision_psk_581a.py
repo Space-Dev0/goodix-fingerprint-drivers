@@ -31,30 +31,31 @@ under sudo.
 """
 
 import argparse
-import hashlib
+import os
 import struct
 import sys
 import time
 
-try:
-    import usb.core
-    import usb.util
-except ImportError:  # pragma: no cover - dependency hint
-    print("[-] pyusb is required: pip install pyusb", file=sys.stderr)
-    raise SystemExit(1)
+if __package__:
+    from . import gm168_usb
+else:
+    _TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+    if _TOOLS_DIR not in sys.path:
+        sys.path.insert(0, _TOOLS_DIR)
+    import gm168_usb
 
-VENDOR_ID = 0x27C6
-PRODUCT_ID = 0x581A
+VENDOR_ID = gm168_usb.VENDOR_ID
+PRODUCT_ID = gm168_usb.PRODUCT_ID
 
-FLAGS_MESSAGE_PROTOCOL = 0xA0
+FLAGS_MESSAGE_PROTOCOL = gm168_usb.FLAGS_MESSAGE_PROTOCOL
 
-CMD_NOP = 0x00
-CMD_FIRMWARE = 0xA8
-CMD_PRESET_PSK_WRITE = 0xE0
-CMD_PRESET_PSK_READ = 0xE4
+CMD_NOP = gm168_usb.CMD_NOP
+CMD_FIRMWARE = gm168_usb.CMD_FIRMWARE
+CMD_PRESET_PSK_WRITE = gm168_usb.CMD_PRESET_PSK_WRITE
+CMD_PRESET_PSK_READ = gm168_usb.CMD_PRESET_PSK_READ
 
-PRESET_PSK_TAG_READ = 0xBB020001
-PRESET_PSK_TAG_WRITE = 0xBB010003
+PRESET_PSK_TAG_READ = gm168_usb.PRESET_PSK_TAG_READ
+PRESET_PSK_TAG_WRITE = gm168_usb.PRESET_PSK_TAG_WRITE
 
 # Wbdi.dll prefixes 0xE0 writes with this 10-byte header.
 PRE_FLAGS = bytes.fromhex("56a5bb956b7c8d9e0000")
@@ -66,158 +67,21 @@ PSK_WHITE_BOX = bytes.fromhex(
     "60809b17b5316037b69bb2fa5d4c8ac31edb3394046ec06bbdacc57da6a756c5"
 )
 
-ZERO_PSK = bytes(32)
-ZERO_PSK_DIGEST = hashlib.sha256(ZERO_PSK).digest()
+ZERO_PSK = gm168_usb.ZERO_PSK
+ZERO_PSK_DIGEST = gm168_usb.ZERO_PSK_DIGEST
+PSK_5XX = gm168_usb.PSK_5XX
+KNOWN_DIGESTS = gm168_usb.KNOWN_DIGESTS
 
-# Keys the driver knows; used only to explain the current digest.
-PSK_5XX = bytes(16) + bytes.fromhex("a0b0c0d0e0f00102030405060708090a")
-
-KNOWN_DIGESTS = {
-    hashlib.sha256(ZERO_PSK).hexdigest(): "all-zero (driver key)",
-    hashlib.sha256(PSK_5XX).hexdigest(): "Goodix 5xx",
-    hashlib.sha256(bytes([0xFF]) * 32).hexdigest(): "erased flash",
-}
-
-
-def encode_message_pack(payload: bytes, flags: int = FLAGS_MESSAGE_PROTOCOL) -> bytes:
-    header = struct.pack("<BH", flags, len(payload))
-    header += bytes([sum(header) & 0xFF])
-    return header + payload
-
-
-def encode_cmd(cmd: int, payload: bytes = b"", checksum: bool = True) -> bytes:
-    data = struct.pack("<BH", cmd, len(payload) + 1) + payload
-    data += bytes([(0xAA - sum(data)) & 0xFF if checksum else 0x88])
-    return encode_message_pack(data)
-
-
-def write_packet(ep_out, data: bytes, timeout_ms: int = 1000) -> None:
-    for offset in range(0, len(data), 64):
-        ep_out.write(data[offset:offset + 64], timeout=timeout_ms)
-
-
-def read_packet(ep_in, timeout_ms: int = 1000):
-    """Return (flag, payload) for one USB packet.
-
-    Only the outer 0xA0 transport header is stripped. The payload still starts
-    with the inner pack header (flag, length); see unwrap_pack().
-    """
-    try:
-        raw = bytes(ep_in.read(64, timeout=timeout_ms))
-    except usb.core.USBTimeoutError:
-        return None, None
-
-    if len(raw) < 4:
-        return None, raw
-
-    flag = raw[0]
-    total = struct.unpack("<H", raw[1:3])[0] + 4
-    buf = bytearray(raw)
-    deadline = time.time() + timeout_ms / 1000.0
-
-    while len(buf) < total and time.time() < deadline:
-        try:
-            chunk = bytes(ep_in.read(min(total - len(buf), 16384),
-                                     timeout=timeout_ms))
-        except usb.core.USBTimeoutError:
-            break
-        if not chunk:
-            break
-        buf.extend(chunk)
-
-    return flag, bytes(buf[4:total])
-
-
-def unwrap_pack(payload):
-    """Strip the inner pack header (flag, length) and the trailing checksum.
-
-    GM168 replies nest a pack inside the 0xA0 transport: the pack length counts
-    the command-specific data plus one checksum byte.
-    """
-    if not payload or len(payload) < 4:
-        return None
-
-    length = struct.unpack("<H", payload[1:3])[0]
-    if length < 1 or len(payload) < 3 + length:
-        return None
-
-    return payload[3:3 + length - 1]
-
-
-def read_reply(ep_in, timeout_ms: int = 1000):
-    """Read and discard the ACK, then return the command reply pack."""
-    read_packet(ep_in, timeout_ms)  # ACK
-    return read_packet(ep_in, timeout_ms)[1]
-
-
-def send_cmd(ep_out, ep_in, cmd: int, payload: bytes = b"", reply: bool = True):
-    write_packet(ep_out, encode_cmd(cmd, payload))
-    return read_reply(ep_in) if reply else read_packet(ep_in)
-
-
-def find_device():
-    dev = usb.core.find(idVendor=VENDOR_ID, idProduct=PRODUCT_ID)
-    if dev is None:
-        print("[-] Goodix 27c6:581a not found.", file=sys.stderr)
-        raise SystemExit(2)
-
-    try:
-        if dev.is_kernel_driver_active(0):
-            dev.detach_kernel_driver(0)
-    except (NotImplementedError, usb.core.USBError):
-        pass
-
-    try:
-        dev.set_configuration()
-    except usb.core.USBError as exc:
-        print(f"[-] Cannot claim the device: {exc}", file=sys.stderr)
-        print("    Stop fprintd first: sudo systemctl stop fprintd",
-              file=sys.stderr)
-        raise SystemExit(2)
-
-    cfg = dev.get_active_configuration()
-    intf = cfg[(0, 0)]
-    ep_out = usb.util.find_descriptor(
-        intf, custom_match=lambda e: usb.util.endpoint_direction(
-            e.bEndpointAddress) == usb.util.ENDPOINT_OUT)
-    ep_in = usb.util.find_descriptor(
-        intf, custom_match=lambda e: usb.util.endpoint_direction(
-            e.bEndpointAddress) == usb.util.ENDPOINT_IN)
-
-    if ep_out is None or ep_in is None:
-        print("[-] Could not find the bulk endpoints.", file=sys.stderr)
-        raise SystemExit(2)
-
-    # Drop stale packets from a previous session.
-    for _ in range(8):
-        try:
-            ep_in.read(1024, timeout=20)
-        except usb.core.USBTimeoutError:
-            break
-
-    return dev, ep_out, ep_in
-
-
-def read_firmware(ep_out, ep_in) -> str:
-    reply = send_cmd(ep_out, ep_in, CMD_FIRMWARE, b"\x00\x00")
-    data = unwrap_pack(reply)
-    if data is None:
-        return "(no reply)"
-    return data.split(b"\x00")[0].decode("ascii", errors="replace")
-
-
-def read_psk_digest(ep_out, ep_in):
-    """Return SHA256(PSK) as bytes, or None when the read failed."""
-    payload = struct.pack("<IIII", len(ZERO_PSK), 0, PRESET_PSK_TAG_READ, 0)
-    reply = send_cmd(ep_out, ep_in, CMD_PRESET_PSK_READ, payload)
-    data = unwrap_pack(reply)
-
-    if data is None or len(data) < 9:
-        return None
-    status, flags, length = struct.unpack("<BII", data[:9])
-    if status != 0x00 or flags != PRESET_PSK_TAG_READ or length != len(ZERO_PSK):
-        return None
-    return data[9:9 + length]
+encode_message_pack = gm168_usb.encode_message_pack
+encode_cmd = gm168_usb.encode_cmd
+write_packet = gm168_usb.write_packet
+read_packet = gm168_usb.read_packet
+unwrap_pack = gm168_usb.unwrap_pack
+read_reply = gm168_usb.read_reply
+send_cmd = gm168_usb.send_cmd
+find_device = gm168_usb.find_device
+read_firmware = gm168_usb.read_firmware
+read_psk_digest = gm168_usb.read_psk_digest
 
 
 def write_zero_psk(ep_out, ep_in) -> bool:
@@ -300,10 +164,7 @@ def main() -> int:
               file=sys.stderr)
         return 1
     finally:
-        try:
-            usb.util.dispose_resources(dev)
-        except Exception:
-            pass
+        gm168_usb.dispose_device(dev)
 
 
 if __name__ == "__main__":

@@ -64,6 +64,16 @@ Re-keying changes the key Windows Hello stored, so read the dual-boot warning
 in [the crypto notes](docs/02_CRYPTO_AND_TLS_PROTOCOL.md#311-re-keying-a-sensor-whose-psk-is-unknown)
 first.
 
+If activation fails waiting for SPI (`chip ID 00 00 00 00`), run the read-only
+hardware diagnostic script (pass `--mcu-reset` to also test a full MCU BOR reboot):
+
+```bash
+sudo systemctl stop fprintd
+sudo .venv/bin/python tools/diagnose_581a.py
+sudo .venv/bin/python tools/diagnose_581a.py --mcu-reset
+sudo systemctl start fprintd
+```
+
 ---
 
 ## 📚 Deep-Dive Technical Documentation
@@ -109,6 +119,8 @@ For developers, security researchers, and package maintainers, the architecture 
 │       └── img-info.hpp
 ├── tools/                                 # Reverse engineering & diagnostic Python scripts
 │   ├── capture_finger_xiaomi.py           # Standalone USB Mode 5 frame capture
+│   ├── diagnose_581a.py                   # Read-only USB/SPI/OTP & --mcu-reset diagnostics
+│   ├── gm168_usb.py                       # Shared USB protocol, device discovery & OTP helpers
 │   ├── live_view.py                       # Real-time visual sensor frame inspector
 │   ├── interactive_capture_581a.py        # Interactive test harness
 │   ├── probe_581a.py                      # Device USB descriptor & protocol prober

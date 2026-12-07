@@ -142,3 +142,17 @@ The Goodix 581a does not poll continuous video frames. Doing so would consume ex
 The FDT thresholds define the analog delta needed to switch states:
 - **`goodix_581a_fdt_down`**: Configured before sleeping. Triggered when capacitive loading exceeds the floor threshold (finger makes physical contact).
 - **`goodix_581a_fdt_up`**: Configured immediately after reading a frame. Triggered when capacitive loading returns to baseline (finger physically lifts).
+
+---
+
+## 5. GM168 MCU Pre-SPI Control & Flash Caching
+
+Analysis of GM168 application firmware (`GFUSB_GM168SEC_APP_10032` / `APP_10035`), `Wbdi.dll`, and `windows_goodix_capture.pcapng` establishes how the bridge MCU initializes the sensor before TLS:
+
+- **Pre-SPI Windows Sequence**: Before requesting image frames or TLS, Windows sends only `0x00` NOP → `0xA8` firmware string → `0xE4` PSK digest check → `0xA8` → `0xA2 {05 14}` sensor reset → `Sleep(10)` → `0x82` chip ID read → `0xA6` OTP read.
+- **`0xA2` Reset Modes**:
+  - `0xA2 {05 14}` pulses the sensor `RST_N` GPIO low for `20 ms`, releases it high, sleeps `60 ms`, and returns `{0x01, irq_lo, irq_hi}` from the cached SPI IRQ status register (`0x0126`). A reply of `01 00 00` means no sensor IRQ was observed during reset settle.
+  - `0xA2 {03 32}` (`McuResetFpAndMcu`) detaches USB for `500 ms` and performs a full MCU hardware BOR reboot (distinct from a USB-only `usb_device_reset`), tearing down any open USB handle.
+- **`0x82` Direct SPI & Chip ID Byte Order**: `0x82` clocks SPI directly with no flash fallback. On a working `GF3258 DN2` sensor (`0f a6 00 22`), `Wbdi.dll` byte-swaps each 16-bit big-endian word so the 32-bit value is `(word1 << 16) | word0 = 0x00220fa6` (`chip_id >> 8 = 0x00220f`). Returning `00 00 00 00` means SPI MISO remained low throughout the transfer.
+- **`0xA6` OTP Flash Overlay**: The `0xA6` handler reads 64 OTP bytes over SPI (`0x0102`/`0x0106`) and conditionally overlays cached calibration bytes from MCU flash (such as `MT` fields), so valid `MT` bytes can appear in `0xA6` replies even when live `0x82` SPI register reads return `00 00 00 00`.
+- **`0xAE` EC Power-Button Isolation (`EC_CTRL`)**: Controls the MCU `EC_CTRL` GPIO (`GPIO0` bit 3) for power-button isolation; Windows does not send `0xAE` prior to `0x82` chip ID probing.

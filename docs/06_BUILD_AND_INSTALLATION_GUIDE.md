@@ -205,3 +205,23 @@ fprintd-list $USER
 ```bash
 sudo systemctl restart fprintd
 ```
+
+### 6.4 Hardware USB, SPI, and OTP Diagnostics (`diagnose_581a.py`)
+If `fprintd` fails before TLS with `chip ID 00 00 00 00` (sensor die not answering over SPI), run the non-destructive diagnostic script:
+
+```bash
+uv sync
+sudo systemctl stop fprintd
+sudo .venv/bin/python tools/diagnose_581a.py
+```
+
+By default `diagnose_581a.py` sends only read-only commands (`0x00` NOP, `0xA8` firmware version, `0xE4` PSK digest, `0xA2 {05 14}` sensor reset, `0x82` register sweep including `0x0000`, and `0xA6` OTP decode) and reports USB descriptors and Linux sysfs runtime power management state. It never sends `0xE0` or `0xA4`.
+
+Optional hardware probes:
+- **`--mcu-reset`**: Sends `0xA2 {03 32}` (`McuResetFpAndMcu`), triggering a USB detach and full MCU BOR reboot, waits for USB re-enumeration, and re-tests SPI register reads (`0x82`).
+- **`--probe-0xae`**: Temporarily toggles `0xAE` EC power-button isolation (`ON` -> probe -> `OFF`).
+
+When reporting an unsolved activation failure, include:
+1. Verbatim `journalctl -u fprintd -n 100 --no-pager` output
+2. Full `lsusb -v -d 27c6:581a` output
+3. Full output of `sudo .venv/bin/python tools/diagnose_581a.py --mcu-reset`
