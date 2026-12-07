@@ -38,6 +38,14 @@ struct _FpiDeviceGoodixTls581a
    */
   gboolean psk_mismatch;
   gchar psk_digest[65];
+
+  /* Sensor identity and calibration read during activation. Logged so a
+   * report from a unit that fails at image acquisition distinguishes a
+   * different sensor die or OTP layout from a protocol or timing problem.
+   */
+  guint32 chip_id;
+  guint8 otp[64];
+  gboolean otp_valid;
 };
 
 G_DECLARE_FINAL_TYPE (FpiDeviceGoodixTls581a, fpi_device_goodixtls581a, FPI,
@@ -164,6 +172,102 @@ on_581a_firmware_version (FpDevice *dev, gchar *firmware,
   fpi_ssm_next_state (ssm);
 }
 
+/* 0x82 returns the sensor die ID (four bytes, e.g. 0f a6 00 22 for a
+ * GF3258 DN2). Windows selects the config template and image handler from
+ * it, so log it even though this driver currently uses one profile.
+ */
+static void
+on_581a_chip_id (FpDevice *dev, guint8 *data, guint16 length,
+                 gpointer user_data, GError *error)
+{
+  FpiSsm *ssm = user_data;
+  FpiDeviceGoodixTls581a *self = FPI_DEVICE_GOODIXTLS581A (dev);
+
+  if (error)
+    {
+      fp_warn ("581a: chip ID read failed: %s", error->message);
+      g_clear_error (&error);
+      fpi_ssm_next_state (ssm);
+      return;
+    }
+
+  if (data && length >= 4)
+    {
+      self->chip_id = ((guint32) data[0] << 24) | ((guint32) data[1] << 16) |
+                      ((guint32) data[2] << 8) | data[3];
+      fp_warn ("581a: sensor chip ID %02x %02x %02x %02x",
+               data[0], data[1], data[2], data[3]);
+    }
+  else
+    {
+      fp_warn ("581a: chip ID reply has unexpected length %u", length);
+    }
+
+  fpi_ssm_next_state (ssm);
+}
+
+/* 0xa6 returns the 64-byte sensor OTP. It holds the per-unit calibration
+ * (tcode, diff, FDT offset, DAC pairs) that Windows patches into the 0x90
+ * config and image payloads. Log it in full so a failing unit can be compared
+ * against a working one.
+ */
+static void
+on_581a_otp (FpDevice *dev, guint8 *data, guint16 length,
+             gpointer user_data, GError *error)
+{
+  FpiSsm *ssm = user_data;
+  FpiDeviceGoodixTls581a *self = FPI_DEVICE_GOODIXTLS581A (dev);
+
+  if (error)
+    {
+      fp_warn ("581a: OTP read failed: %s", error->message);
+      g_clear_error (&error);
+      fpi_ssm_next_state (ssm);
+      return;
+    }
+
+  if (data && length == sizeof (self->otp))
+    {
+      memcpy (self->otp, data, sizeof (self->otp));
+      self->otp_valid = TRUE;
+      g_autofree gchar *otp = data_to_str (data, length);
+      fp_warn ("581a: sensor OTP %s", otp);
+    }
+  else
+    {
+      fp_warn ("581a: OTP reply has unexpected length %u (expected %zu)",
+               length, sizeof (self->otp));
+    }
+
+  fpi_ssm_next_state (ssm);
+}
+
+/* Log the reply payload of a command, then continue. Used for 0x36, whose
+ * 16-byte reply Windows reads before requesting the first image.
+ */
+static void
+on_581a_cmd_reply (FpDevice *dev, guint8 *data, guint16 length,
+                   gpointer user_data, GError *error)
+{
+  FpiSsm *ssm = user_data;
+
+  if (error)
+    {
+      fp_warn ("581a: command reply failed: %s", error->message);
+      g_clear_error (&error);
+      fpi_ssm_next_state (ssm);
+      return;
+    }
+
+  if (data && length > 0)
+    {
+      g_autofree gchar *reply = data_to_str (data, length);
+      fp_dbg ("581a: command reply (%u bytes) %s", length, reply);
+    }
+
+  fpi_ssm_next_state (ssm);
+}
+
 static void
 on_581a_psk_read (FpDevice *dev, gboolean success, guint32 flags,
                   guint8 *psk, guint16 length, gpointer user_data,
@@ -238,7 +342,7 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
 {
   static const guint8 reset_payload[] = {0x05, 0x14};
   static const guint8 reg_payload[] = {0x00, 0x00, 0x00, 0x04, 0x00};
-  static const guint8 otp_payload[] = {0x00, 0x00};
+  static const guint8 otp_payload[] = {0x40, 0x00};
   static const guint8 d6_payload[] = {0x00, 0x00};
   static const guint8 c4_payload[] = {0x01, 0x00};
   static const guint8 d2_payload[] = {0x00, 0x00};
@@ -274,12 +378,12 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
 
     case ACTIVATE_READ_REG:
       goodix_send_protocol (dev, GOODIX_CMD_READ_SENSOR_REGISTER, reg_payload, sizeof (reg_payload),
-                            NULL, TRUE, 500, TRUE, goodixtls5xx_check_none_cmd, ssm);
+                            NULL, TRUE, 500, TRUE, on_581a_chip_id, ssm);
       break;
 
     case ACTIVATE_READ_OTP:
       goodix_send_protocol (dev, GOODIX_CMD_READ_OTP, otp_payload, sizeof (otp_payload),
-                            NULL, TRUE, 500, TRUE, goodixtls5xx_check_none_cmd, ssm);
+                            NULL, TRUE, 500, TRUE, on_581a_otp, ssm);
       break;
 
     case ACTIVATE_CMD_D6:
@@ -315,7 +419,7 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
     case ACTIVATE_CMD_36:
       goodix_send_protocol (dev, GOODIX_CMD_MCU_SWITCH_TO_FDT_MODE,
                             goodix_581a_payload_36, sizeof (goodix_581a_payload_36),
-                            NULL, TRUE, 500, TRUE, goodixtls5xx_check_none_cmd, ssm);
+                            NULL, TRUE, 500, TRUE, on_581a_cmd_reply, ssm);
       break;
     }
 }
@@ -419,6 +523,8 @@ dev_activate (FpImageDevice *img_dev)
   self->activate_retries = 0;
   self->psk_mismatch = FALSE;
   self->psk_digest[0] = '\0';
+  self->chip_id = 0;
+  self->otp_valid = FALSE;
   fpi_ssm_start (fpi_ssm_new (dev, activate_run_state, ACTIVATE_NUM_STATES),
                  activate_complete);
 }
@@ -882,6 +988,8 @@ fpi_device_goodixtls581a_init (FpiDeviceGoodixTls581a *self)
 {
   self->calibration_img = NULL;
   self->scan_ssm = NULL;
+  self->chip_id = 0;
+  self->otp_valid = FALSE;
 }
 
 static void
@@ -948,6 +1056,12 @@ fpi_device_goodixtls581a_class_init (FpiDeviceGoodixTls581aClass * class)
   gx_class->interface = GOODIX_581A_INTERFACE;
   gx_class->ep_in = GOODIX_581A_EP_IN;
   gx_class->ep_out = GOODIX_581A_EP_OUT;
+  /* Windows submits 32 KiB bulk-IN URBs to the GM168 and waits 1500 ms
+   * (twice) for an image. A padded reply can leave a larger URB incomplete
+   * on some hosts, and the image arrives after the 0x20 acknowledgement.
+   */
+  gx_class->ep_in_max_buf = 0x8000;
+  gx_class->image_timeout = 5000;
 
   dev_class->id = "goodixtls581a";
   dev_class->full_name = "Goodix TLS Fingerprint Sensor 581a (Xiaomi GM168)";

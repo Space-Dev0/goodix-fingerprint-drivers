@@ -1,7 +1,7 @@
 From c814393770d4f4cf6e10fea67e4cf9779d6a3b03 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Wed, 21 Oct 2026 20:20:30 +0530
-Subject: [PATCH 01/21] feat(drivers): add Goodix 27c6:581a (Xiaomi GM168)
+Subject: [PATCH 01/22] feat(drivers): add Goodix 27c6:581a (Xiaomi GM168)
  driver with SIGFM matching
 
 ---
@@ -2382,7 +2382,7 @@ index fa27507..8e5de6b 100644
 From a450421b6081c38d93533e4b141095dd50ed6451 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Thu, 22 Oct 2026 00:01:37 +0530
-Subject: [PATCH 02/21] Improve Goodix 581a fingerprint matching: float points,
+Subject: [PATCH 02/22] Improve Goodix 581a fingerprint matching: float points,
  atan2 radians, contrast check
 
 ---
@@ -2664,7 +2664,7 @@ index f19b377..6e5b5df 100644
 From a782a558c3d84bd6007113f254c677f409e9a56c Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Thu, 22 Oct 2026 00:26:36 +0530
-Subject: [PATCH 03/21] docs & safety: add driver comments, null safety, and
+Subject: [PATCH 03/22] docs & safety: add driver comments, null safety, and
  clean docstrings
 
 ---
@@ -2868,7 +2868,7 @@ index 671a2b6..7443baa 100644
 From fd4017960618708eecc2891896f14add21381ab2 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Thu, 22 Oct 2026 00:39:46 +0530
-Subject: [PATCH 04/21] goodix581a: guard scan_ssm callbacks against cancelled
+Subject: [PATCH 04/22] goodix581a: guard scan_ssm callbacks against cancelled
  SSM and clear baseline buffer
 
 ---
@@ -2951,7 +2951,7 @@ index 9b5c3d9..73f889d 100644
 From d3f5398f2f33b31bff8afd2d5ef29ac1306f4574 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Thu, 22 Oct 2026 01:01:47 +0530
-Subject: [PATCH 05/21] fix: register Goodix 581a device metadata
+Subject: [PATCH 05/22] fix: register Goodix 581a device metadata
 
 ---
  data/autosuspend.hwdb                     | 9 +++++++--
@@ -3019,7 +3019,7 @@ index b726b67..d010035 100644
 From 7a7c77572d08c599ee687852e785e2c8a6d55119 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Tue, 27 Oct 2026 16:23:15 +0530
-Subject: [PATCH 06/21] goodixtls: propagate TLS handshake errors to ready
+Subject: [PATCH 06/22] goodixtls: propagate TLS handshake errors to ready
  callback and guard null callback
 
 ---
@@ -3074,7 +3074,7 @@ index f2bf17d..f2332df 100644
 From 569248769d2f1b00eecaf1a37b54f4db36525102 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Tue, 27 Oct 2026 23:35:47 +0530
-Subject: [PATCH 07/21] goodixtls: handle multi-record TLS flights and safe
+Subject: [PATCH 07/22] goodixtls: handle multi-record TLS flights and safe
  server deinit
 
 ---
@@ -3312,7 +3312,7 @@ index 215ef53..9c7ccc7 100644
 From bf047660caee8d5972cd78c32c84b7d6b734bbb3 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Wed, 28 Oct 2026 11:39:52 +0530
-Subject: [PATCH 08/21] goodix581a: correct physical 80x64 frame layout and use
+Subject: [PATCH 08/22] goodix581a: correct physical 80x64 frame layout and use
  flat-fielded residual
 
 ---
@@ -3626,7 +3626,7 @@ index 0000000..bfb0677
 From 45bb4d8b9c4a94b33b751a01fed1a3f461c17173 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 13:30:05 +0530
-Subject: [PATCH 09/21] sigfm: verify one similarity transform, not just
+Subject: [PATCH 09/22] sigfm: verify one similarity transform, not just
  rotation
 
 Wrong fingers were still accepted after the dominant-rotation score landed.
@@ -4101,7 +4101,7 @@ index 7443baa..ca4e3f0 100644
 From d432ef7e091158377980f4160aba99ad99d032c6 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 13:33:06 +0530
-Subject: [PATCH 10/21] goodix581a: add opt-in diagnostic frame capture
+Subject: [PATCH 10/22] goodix581a: add opt-in diagnostic frame capture
 
 Set GOODIX_581A_DUMP_DIR to a writable directory to save the exact 8-bit
 image that SIGFM receives. The hook is off by default and sits after image
@@ -4171,7 +4171,7 @@ index 88e387a..514d9ca 100644
 From 00e4f01be8b5028de641265d41420c6bc68ee6fa Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 13:58:01 +0530
-Subject: [PATCH 11/21] goodix581a: restore the verified ridge high-pass
+Subject: [PATCH 11/22] goodix581a: restore the verified ridge high-pass
  pipeline
 
 The no-high-pass flat field left only ~70-120 SIFT keypoints per press, and
@@ -4361,7 +4361,7 @@ index 514d9ca..a56fd55 100644
 From 004b3ad70d3689926c4e918685b5f8e76ecf8704 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 20:57:36 +0530
-Subject: [PATCH 12/21] sigfm: tighten duplicate enrollment, accept modest
+Subject: [PATCH 12/22] sigfm: tighten duplicate enrollment, accept modest
  strong stages
 
 A labelled hardware run on 2026-11-14 pressed ten times with the enrolled
@@ -4494,7 +4494,7 @@ index bcf7b31..46bca16 100644
 From f96debd5017ced59e08d82b9fb42ee887b66726c Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 22:24:12 +0530
-Subject: [PATCH 13/21] goodix581a: enlarge the gallery and retry partial
+Subject: [PATCH 13/22] goodix581a: enlarge the gallery and retry partial
  captures
 
 Duplicate rejection raised the genuine acceptance rate from 5/10 to 16/20 in
@@ -4655,7 +4655,7 @@ index 46bca16..b7b45e2 100644
 From b655e602cae34882eff1d88684efbbca72ff78c1 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sat, 14 Nov 2026 22:56:45 +0530
-Subject: [PATCH 14/21] sigfm: accept nine-inlier stages
+Subject: [PATCH 14/22] sigfm: accept nine-inlier stages
 
 The 20-stage gallery changed the evidence distribution. Across the labelled
 run on 2026-11-14, 20 genuine presses scored 8, 8, 9, 9, 11-20 and 27 inliers,
@@ -4703,7 +4703,7 @@ index b7b45e2..4df3a0e 100644
 From a164dae8cd4d085dcb0af0aa6de8c85a94ef1469 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Tue, 17 Nov 2026 13:34:45 +0530
-Subject: [PATCH 15/21] libfprint: include stdint.h for SIGFM stage decoding
+Subject: [PATCH 15/22] libfprint: include stdint.h for SIGFM stage decoding
 
 The stage bookkeeping added for the 581a casts a fixed-array payload to
 uint8_t, but the file never included <stdint.h>. Fedora's glib headers
@@ -4739,7 +4739,7 @@ index 4df3a0e..2c7e5a8 100644
 From 5aef6a3380bbcbc4886866f3417dc781d93802aa Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Tue, 17 Nov 2026 14:38:08 +0530
-Subject: [PATCH 16/21] goodixtls: propagate and recover from TLS handshake
+Subject: [PATCH 16/22] goodixtls: propagate and recover from TLS handshake
  failures
 
 SSL_accept() runs in the serve thread, so activation never saw its
@@ -5074,7 +5074,7 @@ index 80480a6..9a385c0 100644
 From c054f09dd180baccdf68af07ccf93700bb6d3de8 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Wed, 18 Nov 2026 00:33:12 +0530
-Subject: [PATCH 17/21] goodix581a: reset the USB port after a failed TLS
+Subject: [PATCH 17/22] goodix581a: reset the USB port after a failed TLS
  handshake
 
 A rejected handshake can leave the sensor in a state where every later
@@ -5213,7 +5213,7 @@ index 0217650..f081bdf 100644
 From 9cd589a4835790ac7b43e22c80ac4c5266540070 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Wed, 18 Nov 2026 15:18:10 +0530
-Subject: [PATCH 18/21] goodix581a: read the preset PSK before the TLS
+Subject: [PATCH 18/22] goodix581a: read the preset PSK before the TLS
  handshake
 
 The GM168 keeps TLS key state that is lost on power events. After a
@@ -5426,7 +5426,7 @@ index f081bdf..0336877 100644
 From c376495adf948f4dfafa89f2b7b539ee8bd9efdd Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sun, 6 Dec 2026 10:47:14 +0530
-Subject: [PATCH 19/21] goodix581a: select the TLS key from the sensor's PSK
+Subject: [PATCH 19/22] goodix581a: select the TLS key from the sensor's PSK
  digest
 
 The driver has always handed OpenSSL 32 zero bytes as the TLS PSK. That
@@ -5833,7 +5833,7 @@ index 9a385c0..0835a12 100644
 From 0173af6a92eb70c8b004a06e9b2c2eb42c6b2e33 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sun, 6 Dec 2026 13:25:09 +0530
-Subject: [PATCH 20/21] goodix581a: drop the bogus 511 key and document
+Subject: [PATCH 20/22] goodix581a: drop the bogus 511 key and document
  re-keying
 
 The 511 entry is SHA256(PSK_WHITE_BOX), the Goodix 5xx whitebox blob,
@@ -5921,7 +5921,7 @@ index 2f89625..5f48c17 100644
 From d963b34c2b927fca6b538e5a4e6636feeefff047 Mon Sep 17 00:00:00 2001
 From: Space-Dev0 <179112172+Space-Dev0@users.noreply.github.com>
 Date: Sun, 6 Dec 2026 13:25:09 +0530
-Subject: [PATCH 21/21] goodixtls: fix the preset PSK write payload length
+Subject: [PATCH 21/22] goodixtls: fix the preset PSK write payload length
 
 sizeof (payload) is the size of the guint8 pointer, not of the
 GoodixPresetPsk header stored in the buffer. The two happen to be 8 on
@@ -5954,6 +5954,335 @@ index 93fe143..bad37fe 100644
  }
  
  void
+-- 
+2.56.1
+
+
+From a992113329e090e039f0a3f7436e97e0eaaeade6 Mon Sep 17 00:00:00 2001
+From: Space-Dev0 <space-dev0@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 02:04:37 +0530
+Subject: [PATCH 22/22] goodixtls581a: match the GM168 image and FDT sequence
+ to Windows
+
+A unit that negotiates TLS and completes activation still times out on the
+first 0x20 image request: the MCU acknowledges the command but never returns
+the image. The Windows driver capture of the same firmware shows several
+differences in the exchange, so this aligns the driver with it.
+
+- Read the 64-byte OTP (0xa6 {0x40, 0x00}) and log it together with the 0x82
+  chip ID. The OTP holds the per-unit calibration Windows patches into the
+  config and image payloads, so the log identifies a different die or OTP
+  layout on a failing unit.
+- Send the 35-byte FDT payloads. The driver appended one extra byte to the
+  0x32, 0x34 and 0x36 payloads (0x01, 0xfe, 0x00), while Windows sends 35.
+  The extra byte can leave the MCU in FDT mode with a bad threshold and no
+  image for the next 0x20 request.
+- Log the 0x36 reply, which Windows reads before the first image request.
+- Use 32 KiB bulk-IN URBs like Windows instead of 64 KiB, and allow 5 s for
+  an image read instead of 1 s.
+
+The shared class gains optional ep_in_max_buf and image_timeout fields so
+other GoodixTLS drivers keep their current behaviour.
+---
+ libfprint/drivers/goodixtls/goodix.c     |  12 ++-
+ libfprint/drivers/goodixtls/goodix.h     |  13 +++
+ libfprint/drivers/goodixtls/goodix581a.c | 122 ++++++++++++++++++++++-
+ libfprint/drivers/goodixtls/goodix581a.h |  10 +-
+ 4 files changed, 144 insertions(+), 13 deletions(-)
+
+diff --git a/libfprint/drivers/goodixtls/goodix.c b/libfprint/drivers/goodixtls/goodix.c
+index bad37fe..4c25690 100644
+--- a/libfprint/drivers/goodixtls/goodix.c
++++ b/libfprint/drivers/goodixtls/goodix.c
+@@ -490,11 +490,12 @@ goodix_receive_data (FpDevice *dev)
+   FpiUsbTransfer *transfer = fpi_usb_transfer_new (dev);
+   FpiDeviceGoodixTlsPrivate *priv =
+     fpi_device_goodixtls_get_instance_private (self);
++  const guint32 max_buf =
++    class->ep_in_max_buf ? class->ep_in_max_buf : GOODIX_EP_IN_MAX_BUF_SIZE;
+ 
+   transfer->short_is_error = FALSE;
+ 
+-  fpi_usb_transfer_fill_bulk (transfer, class->ep_in,
+-                              GOODIX_EP_IN_MAX_BUF_SIZE);
++  fpi_usb_transfer_fill_bulk (transfer, class->ep_in, max_buf);
+ 
+   fpi_usb_transfer_submit (transfer, 0, priv->transfer_cancel_tkn,
+                            goodix_receive_data_cb, NULL);
+@@ -628,6 +629,9 @@ void
+ goodix_send_mcu_get_image (FpDevice *dev, const guint8 *payload, guint16 payload_len,
+                            GoodixImageCallback callback, gpointer user_data)
+ {
++  FpiDeviceGoodixTlsClass *class = FPI_DEVICE_GOODIXTLS_GET_CLASS (dev);
++  const guint timeout =
++    class->image_timeout ? class->image_timeout : GOODIX_TIMEOUT;
+   GoodixDefault def_payload = {.unused_flags = 0x01};
+   const guint8 *p = payload ? payload : (const guint8 *) &def_payload;
+   guint16 plen = payload ? payload_len : sizeof (def_payload);
+@@ -641,13 +645,13 @@ goodix_send_mcu_get_image (FpDevice *dev, const guint8 *payload, guint16 payload
+       cb_info->user_data = user_data;
+ 
+       goodix_send_protocol (dev, GOODIX_CMD_MCU_GET_IMAGE, p,
+-                            plen, NULL, TRUE, GOODIX_TIMEOUT, TRUE,
++                            plen, NULL, TRUE, timeout, TRUE,
+                             goodix_receive_default, cb_info);
+       return;
+     }
+ 
+   goodix_send_protocol (dev, GOODIX_CMD_MCU_GET_IMAGE, p,
+-                        plen, NULL, TRUE, GOODIX_TIMEOUT, TRUE,
++                        plen, NULL, TRUE, timeout, TRUE,
+                         NULL, NULL);
+ }
+ 
+diff --git a/libfprint/drivers/goodixtls/goodix.h b/libfprint/drivers/goodixtls/goodix.h
+index 4a2100c..9ee31b6 100644
+--- a/libfprint/drivers/goodixtls/goodix.h
++++ b/libfprint/drivers/goodixtls/goodix.h
+@@ -37,6 +37,19 @@ struct _FpiDeviceGoodixTlsClass
+   gint               interface;
+   guint8             ep_in;
+   guint8             ep_out;
++
++  /* Size of the bulk-IN URB used by the read loop. 0 uses the default
++   * GOODIX_EP_IN_MAX_BUF_SIZE. Windows submits 32 KiB URBs for the GM168, and
++   * some hosts only complete a transfer on a short packet, so a device that
++   * pads to the URB size can stall a larger request.
++   */
++  guint32            ep_in_max_buf;
++
++  /* Timeout for an image read (0x20) in milliseconds. 0 uses GOODIX_TIMEOUT.
++   * The image arrives over TLS after the MCU acknowledges 0x20, so it needs
++   * more time than a plain command on slow hosts.
++   */
++  guint              image_timeout;
+ };
+ 
+ typedef struct __attribute__((__packed__)) _GoodixCallbackInfo
+diff --git a/libfprint/drivers/goodixtls/goodix581a.c b/libfprint/drivers/goodixtls/goodix581a.c
+index 5f48c17..73c85fa 100644
+--- a/libfprint/drivers/goodixtls/goodix581a.c
++++ b/libfprint/drivers/goodixtls/goodix581a.c
+@@ -38,6 +38,14 @@ struct _FpiDeviceGoodixTls581a
+    */
+   gboolean psk_mismatch;
+   gchar psk_digest[65];
++
++  /* Sensor identity and calibration read during activation. Logged so a
++   * report from a unit that fails at image acquisition distinguishes a
++   * different sensor die or OTP layout from a protocol or timing problem.
++   */
++  guint32 chip_id;
++  guint8 otp[64];
++  gboolean otp_valid;
+ };
+ 
+ G_DECLARE_FINAL_TYPE (FpiDeviceGoodixTls581a, fpi_device_goodixtls581a, FPI,
+@@ -164,6 +172,102 @@ on_581a_firmware_version (FpDevice *dev, gchar *firmware,
+   fpi_ssm_next_state (ssm);
+ }
+ 
++/* 0x82 returns the sensor die ID (four bytes, e.g. 0f a6 00 22 for a
++ * GF3258 DN2). Windows selects the config template and image handler from
++ * it, so log it even though this driver currently uses one profile.
++ */
++static void
++on_581a_chip_id (FpDevice *dev, guint8 *data, guint16 length,
++                 gpointer user_data, GError *error)
++{
++  FpiSsm *ssm = user_data;
++  FpiDeviceGoodixTls581a *self = FPI_DEVICE_GOODIXTLS581A (dev);
++
++  if (error)
++    {
++      fp_warn ("581a: chip ID read failed: %s", error->message);
++      g_clear_error (&error);
++      fpi_ssm_next_state (ssm);
++      return;
++    }
++
++  if (data && length >= 4)
++    {
++      self->chip_id = ((guint32) data[0] << 24) | ((guint32) data[1] << 16) |
++                      ((guint32) data[2] << 8) | data[3];
++      fp_warn ("581a: sensor chip ID %02x %02x %02x %02x",
++               data[0], data[1], data[2], data[3]);
++    }
++  else
++    {
++      fp_warn ("581a: chip ID reply has unexpected length %u", length);
++    }
++
++  fpi_ssm_next_state (ssm);
++}
++
++/* 0xa6 returns the 64-byte sensor OTP. It holds the per-unit calibration
++ * (tcode, diff, FDT offset, DAC pairs) that Windows patches into the 0x90
++ * config and image payloads. Log it in full so a failing unit can be compared
++ * against a working one.
++ */
++static void
++on_581a_otp (FpDevice *dev, guint8 *data, guint16 length,
++             gpointer user_data, GError *error)
++{
++  FpiSsm *ssm = user_data;
++  FpiDeviceGoodixTls581a *self = FPI_DEVICE_GOODIXTLS581A (dev);
++
++  if (error)
++    {
++      fp_warn ("581a: OTP read failed: %s", error->message);
++      g_clear_error (&error);
++      fpi_ssm_next_state (ssm);
++      return;
++    }
++
++  if (data && length == sizeof (self->otp))
++    {
++      memcpy (self->otp, data, sizeof (self->otp));
++      self->otp_valid = TRUE;
++      g_autofree gchar *otp = data_to_str (data, length);
++      fp_warn ("581a: sensor OTP %s", otp);
++    }
++  else
++    {
++      fp_warn ("581a: OTP reply has unexpected length %u (expected %zu)",
++               length, sizeof (self->otp));
++    }
++
++  fpi_ssm_next_state (ssm);
++}
++
++/* Log the reply payload of a command, then continue. Used for 0x36, whose
++ * 16-byte reply Windows reads before requesting the first image.
++ */
++static void
++on_581a_cmd_reply (FpDevice *dev, guint8 *data, guint16 length,
++                   gpointer user_data, GError *error)
++{
++  FpiSsm *ssm = user_data;
++
++  if (error)
++    {
++      fp_warn ("581a: command reply failed: %s", error->message);
++      g_clear_error (&error);
++      fpi_ssm_next_state (ssm);
++      return;
++    }
++
++  if (data && length > 0)
++    {
++      g_autofree gchar *reply = data_to_str (data, length);
++      fp_dbg ("581a: command reply (%u bytes) %s", length, reply);
++    }
++
++  fpi_ssm_next_state (ssm);
++}
++
+ static void
+ on_581a_psk_read (FpDevice *dev, gboolean success, guint32 flags,
+                   guint8 *psk, guint16 length, gpointer user_data,
+@@ -238,7 +342,7 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
+ {
+   static const guint8 reset_payload[] = {0x05, 0x14};
+   static const guint8 reg_payload[] = {0x00, 0x00, 0x00, 0x04, 0x00};
+-  static const guint8 otp_payload[] = {0x00, 0x00};
++  static const guint8 otp_payload[] = {0x40, 0x00};
+   static const guint8 d6_payload[] = {0x00, 0x00};
+   static const guint8 c4_payload[] = {0x01, 0x00};
+   static const guint8 d2_payload[] = {0x00, 0x00};
+@@ -274,12 +378,12 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
+ 
+     case ACTIVATE_READ_REG:
+       goodix_send_protocol (dev, GOODIX_CMD_READ_SENSOR_REGISTER, reg_payload, sizeof (reg_payload),
+-                            NULL, TRUE, 500, TRUE, goodixtls5xx_check_none_cmd, ssm);
++                            NULL, TRUE, 500, TRUE, on_581a_chip_id, ssm);
+       break;
+ 
+     case ACTIVATE_READ_OTP:
+       goodix_send_protocol (dev, GOODIX_CMD_READ_OTP, otp_payload, sizeof (otp_payload),
+-                            NULL, TRUE, 500, TRUE, goodixtls5xx_check_none_cmd, ssm);
++                            NULL, TRUE, 500, TRUE, on_581a_otp, ssm);
+       break;
+ 
+     case ACTIVATE_CMD_D6:
+@@ -315,7 +419,7 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
+     case ACTIVATE_CMD_36:
+       goodix_send_protocol (dev, GOODIX_CMD_MCU_SWITCH_TO_FDT_MODE,
+                             goodix_581a_payload_36, sizeof (goodix_581a_payload_36),
+-                            NULL, TRUE, 500, TRUE, goodixtls5xx_check_none_cmd, ssm);
++                            NULL, TRUE, 500, TRUE, on_581a_cmd_reply, ssm);
+       break;
+     }
+ }
+@@ -419,6 +523,8 @@ dev_activate (FpImageDevice *img_dev)
+   self->activate_retries = 0;
+   self->psk_mismatch = FALSE;
+   self->psk_digest[0] = '\0';
++  self->chip_id = 0;
++  self->otp_valid = FALSE;
+   fpi_ssm_start (fpi_ssm_new (dev, activate_run_state, ACTIVATE_NUM_STATES),
+                  activate_complete);
+ }
+@@ -882,6 +988,8 @@ fpi_device_goodixtls581a_init (FpiDeviceGoodixTls581a *self)
+ {
+   self->calibration_img = NULL;
+   self->scan_ssm = NULL;
++  self->chip_id = 0;
++  self->otp_valid = FALSE;
+ }
+ 
+ static void
+@@ -948,6 +1056,12 @@ fpi_device_goodixtls581a_class_init (FpiDeviceGoodixTls581aClass * class)
+   gx_class->interface = GOODIX_581A_INTERFACE;
+   gx_class->ep_in = GOODIX_581A_EP_IN;
+   gx_class->ep_out = GOODIX_581A_EP_OUT;
++  /* Windows submits 32 KiB bulk-IN URBs to the GM168 and waits 1500 ms
++   * (twice) for an image. A padded reply can leave a larger URB incomplete
++   * on some hosts, and the image arrives after the 0x20 acknowledgement.
++   */
++  gx_class->ep_in_max_buf = 0x8000;
++  gx_class->image_timeout = 5000;
+ 
+   dev_class->id = "goodixtls581a";
+   dev_class->full_name = "Goodix TLS Fingerprint Sensor 581a (Xiaomi GM168)";
+diff --git a/libfprint/drivers/goodixtls/goodix581a.h b/libfprint/drivers/goodixtls/goodix581a.h
+index 2b1c01b..037c351 100644
+--- a/libfprint/drivers/goodixtls/goodix581a.h
++++ b/libfprint/drivers/goodixtls/goodix581a.h
+@@ -47,20 +47,20 @@ static const guint8 goodix_581a_config[256] = {
+   0x00, 0x54, 0x00, 0x00, 0x01, 0x66, 0x00, 0x00, 0x02, 0x7c, 0x00, 0x00, 0x58, 0x00, 0xa1, 0x74
+ };
+ 
+-// 36-byte FDT down threshold payload for hardware touch interrupt
++// 35-byte FDT down threshold payload for hardware touch interrupt
+ static const guint8 goodix_581a_fdt_down[] = {
+   0x1c, 0x01, 0x87, 0x00, 0x80, 0x00, 0x88, 0x00, 0x85, 0x00,
+   0x80, 0xba, 0x80, 0xa7, 0x80, 0xb9, 0x80, 0xa9, 0x80, 0xad,
+   0x80, 0x9e, 0x00, 0x00, 0x00, 0x00, 0x87, 0x00, 0x80, 0x00,
+-  0x88, 0x00, 0x85, 0x00, 0x00, 0x01
++  0x88, 0x00, 0x85, 0x00, 0x00
+ };
+ 
+-// 36-byte FDT up threshold payload for hardware finger release detection
++// 35-byte FDT up threshold payload for hardware finger release detection
+ static const guint8 goodix_581a_fdt_up[] = {
+   0x0e, 0x01, 0x87, 0x00, 0x80, 0x00, 0x88, 0x00, 0x85, 0x00,
+   0x80, 0xaf, 0x80, 0x71, 0x80, 0xb7, 0x80, 0x9a, 0x80, 0xa9,
+   0x80, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+-  0x00, 0x00, 0x00, 0x00, 0x00, 0xfe
++  0x00, 0x00, 0x00, 0x00, 0x00
+ };
+ 
+ // Mode 1 payload for calibration baseline acquisition
+@@ -78,7 +78,7 @@ static const guint8 goodix_581a_payload_36[] = {
+   0x0d, 0x01, 0x87, 0x00, 0x80, 0x00, 0x88, 0x00, 0x85, 0x00,
+   0x80, 0xba, 0x80, 0xa7, 0x80, 0xb9, 0x80, 0xa9, 0x80, 0xad,
+   0x80, 0x9e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00
++  0x00, 0x00, 0x00, 0x00, 0x00
+ };
+ 
+ static const FpIdEntry id_table[] = {
 -- 
 2.56.1
 
