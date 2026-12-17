@@ -25,6 +25,16 @@ if [ ! -f "${PATCH_FILE}" ]; then
     exit 1
 fi
 
+if ! command -v g++ >/dev/null 2>&1 || [ ! -d /usr/include/opencv4 ] || \
+   ! printf 'int main(void){return 0;}\n' | "${CC:-cc}" -x c - -lopencv_core -o /dev/null 2>/dev/null; then
+    echo "[-] OpenCV 4 C++ development package is required for SIGFM, but was not found."
+    echo "    Install it first:"
+    echo "      Fedora/RHEL:   sudo dnf install -y opencv-devel"
+    echo "      Ubuntu/Debian: sudo apt install -y libopencv-dev"
+    echo "      Arch Linux:    sudo pacman -S --needed opencv"
+    exit 1
+fi
+
 echo "[*] Installing udev rules..."
 sudo cp "${SCRIPT_DIR}/udev/99-goodix-581a.rules" /etc/udev/rules.d/
 sudo udevadm control --reload
