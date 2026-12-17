@@ -101,7 +101,7 @@ cd "${LIBFPRINT_DIR}"
 # series. This avoids depending on a pull-request branch and keeps repeated
 # installer runs reproducible.
 echo "[*] Resetting libfprint to ${LIBFPRINT_BASE}..."
-git checkout --detach "${LIBFPRINT_BASE}"
+git checkout --force --detach "${LIBFPRINT_BASE}"
 git reset --hard "${LIBFPRINT_BASE}"
 git clean -fdx
 
